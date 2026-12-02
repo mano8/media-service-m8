@@ -47,8 +47,12 @@ vulnerabilities in five packages. Moved narrowly with
   Windows: the previous resolve had recorded it unmarked.
 - **Compose stacks pin `tepochtli/fa-auth-m8:2.2.4`** (was `2.2.3`):
   `dev_media_m8` and `hardened_media_m8`, with both stack READMEs.
-  `tepochtli/media-worker-m8:1.0.2` and `tepochtli/media-service-m8:3.0.2`
-  stay as they are: only published tags are pinned.
+- **`hardened_media_m8` pins `tepochtli/media-service-m8:3.0.3`** (was
+  `3.0.2`) for `media_service` and `media_service_worker`, with the stack
+  README and the `docker_compose/README.md` index, so the stack ships with the
+  image this release publishes.
+- `tepochtli/media-worker-m8` stays at `1.0.2` until `1.0.3` is published:
+  only published tags are pinned.
 
 ---
 
