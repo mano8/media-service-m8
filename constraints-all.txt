@@ -25,7 +25,7 @@ ast-serialize==0.5.0
     # via mypy
 asyncpg==0.31.0
     # via -r media_service/requirements_base.txt
-auth-sdk-m8[config,events,fastapi,observability,security]==3.2.0
+auth-sdk-m8[config,events,fastapi,observability,security]==3.2.2
     # via fastapi-m8
 bandit==1.9.4
     # via -r media_service/requirements_dev.txt
@@ -45,7 +45,7 @@ cachecontrol[filecache]==0.14.4
     # via
     #   cachecontrol
     #   pip-audit
-certifi==2026.6.17
+certifi==2026.10.18
     # via
     #   httpcore
     #   httpx
@@ -58,12 +58,6 @@ click==8.4.1
     # via
     #   arq
     #   uvicorn
-colorama==0.4.6
-    # via
-    #   bandit
-    #   build
-    #   click
-    #   pytest
 coverage[toml]==7.14.1
     # via
     #   -r media_service/requirements_dev.txt
@@ -78,7 +72,7 @@ debugpy==1.8.21
     # via -r media_service/requirements_dev.txt
 defusedxml==0.7.1
     # via py-serializable
-dnspython==2.8.0
+dnspython==2.9.2
     # via email-validator
 email-validator==2.3.0
     # via
@@ -88,7 +82,7 @@ fastapi==0.137.2
     # via
     #   auth-sdk-m8
     #   fastapi-m8
-fastapi-m8[db,mysql,postgres]==4.5.1
+fastapi-m8[db,mysql,postgres]==4.6.1
     # via -r media_service/requirements_base.txt
 filelock==3.29.4
     # via cachecontrol
@@ -96,7 +90,7 @@ filetype==1.2.0
     # via -r media_service/requirements_base.txt
 google-auth==2.55.0
     # via -r media_service/requirements_base.txt
-greenlet==3.5.2
+greenlet==3.5.6
     # via sqlalchemy
 h11==0.16.0
     # via
@@ -177,11 +171,11 @@ prometheus-client==0.25.0
     # via
     #   -r media_service/requirements_base.txt
     #   auth-sdk-m8
-psycopg2-binary==2.9.12
+psycopg2-binary==2.9.13
     # via fastapi-m8
 py-serializable==2.1.0
     # via cyclonedx-python-lib
-pyasn1==0.6.3
+pyasn1==0.6.5
     # via pyasn1-modules
 pyasn1-modules==0.4.2
     # via google-auth
@@ -205,7 +199,7 @@ pygments==2.20.0
     # via
     #   pytest
     #   rich
-pyjwt==2.13.0
+pyjwt==2.15.1
     # via
     #   auth-sdk-m8
     #   redis
@@ -223,7 +217,7 @@ pytest-cov==7.1.0
     # via -r media_service/requirements_dev.txt
 python-dateutil==2.9.0.post0
     # via botocore
-python-dotenv==1.2.2
+python-dotenv==1.2.4
     # via pydantic-settings
 python-multipart==0.0.32
     # via -r media_service/requirements_base.txt
@@ -287,7 +281,7 @@ typing-inspection==0.4.2
     #   fastapi
     #   pydantic
     #   pydantic-settings
-urllib3==2.7.0
+urllib3==2.8.0
     # via
     #   botocore
     #   requests
