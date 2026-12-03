@@ -15,7 +15,7 @@ All notable changes to `media-service-m8` are documented here.
 
 ---
 
-## [3.0.3] — unreleased · fastapi-m8 4.6.1 cascade and shipped-lock CVE fixes
+## [3.0.3] — 2026-12-03 · fastapi-m8 4.6.1 cascade and shipped-lock CVE fixes
 
 Dependency and security patch release. No route, schema or contract change.
 Served contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
@@ -51,8 +51,14 @@ vulnerabilities in five packages. Moved narrowly with
   `3.0.2`) for `media_service` and `media_service_worker`, with the stack
   README and the `docker_compose/README.md` index, so the stack ships with the
   image this release publishes.
-- `tepochtli/media-worker-m8` stays at `1.0.2` until `1.0.3` is published:
-  only published tags are pinned.
+- **Compose stacks pin `tepochtli/media-worker-m8:1.0.3`** (was `1.0.2`):
+  `dev_media_m8` and `hardened_media_m8`, with both stack READMEs. The tag was
+  read back from Docker Hub first; the image runs worker `1.0.3` with
+  `media-sdk-m8` `1.0.2` and `imgtools_m8` `2.1.4`.
+- **Lock and both constraints files move to `media-sdk-m8` `1.0.2`** (was
+  `1.0.0`), narrowly with `--upgrade-package media-sdk-m8==1.0.2` under each
+  file's recorded command. The SDK release changes no API and no runtime
+  dependency, so the `>=1.0.0,<2.0.0` floor stays.
 
 ---
 

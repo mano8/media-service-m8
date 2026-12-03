@@ -44,7 +44,7 @@ through that network.
 | auth_user_service | `tepochtli/fa-auth-m8:2.2.4` | `/user` via Traefik |
 | media_service | `tepochtli/media-service-m8:3.0.3` | `/media` via Traefik |
 | media_service_worker | `tepochtli/media-service-m8:3.0.3` (arq command override) | internal — no port; lifecycle/outbox crons |
-| media_worker | `tepochtli/media-worker-m8:1.0.2` | internal — enqueue-driven (scan + variants) |
+| media_worker | `tepochtli/media-worker-m8:1.0.3` | internal — enqueue-driven (scan + variants) |
 | clamav | `clamav/clamav:1.5-debian13-slim` | internal `scan_net` only |
 | m8_db | `postgres:18.4-alpine` | internal data network |
 | redis_cache | `redis:8.8.0-alpine` | auth Redis — internal data network |

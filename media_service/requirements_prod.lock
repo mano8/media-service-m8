@@ -677,9 +677,9 @@ markupsafe==3.0.3 \
     # via
     #   jinja2
     #   mako
-media-sdk-m8==1.0.0 \
-    --hash=sha256:8f5cf98bfda102670087aeb96e9932ff38a7dc763c00572f920f3210f793de81 \
-    --hash=sha256:ed34182d36773e6ad9790ed7d2c9719414c0660dd6d109fae4c7c11838d7824b
+media-sdk-m8==1.0.2 \
+    --hash=sha256:0790f882b00bf7c1c7c9caa3a12d5796556e6da88726e6e99847019684db9064 \
+    --hash=sha256:f364dc639457e52faa2516229545aed7f9b3bd3ea49fd67e0abfec7efd9fb528
     # via -r requirements_base.txt
 packaging==26.2 \
     --hash=sha256:5fc45236b9446107ff2415ce77c807cee2862cb6fac22b8a73826d0693b0980e \
