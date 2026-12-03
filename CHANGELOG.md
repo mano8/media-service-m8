@@ -60,6 +60,14 @@ vulnerabilities in five packages. Moved narrowly with
   file's recorded command. The SDK release changes no API and no runtime
   dependency, so the `>=1.0.0,<2.0.0` floor stays.
 
+### Documentation
+
+- Every active key in every compose stack env template is documented, and
+  each secret is exactly `changethis` with a `# Value:` comment giving its
+  length and character rules. The MinIO-era S3 key-length wording is gone,
+  and each stack README has a generated **Environment files** section
+  (#28).
+
 ---
 
 ## [3.0.2] — 2026-09-20 · one Debian patch-layer form, no pins
