@@ -15,6 +15,53 @@ All notable changes to `media-service-m8` are documented here.
 
 ---
 
+## [3.0.3] — 2026-12-03 · fastapi-m8 4.6.1 cascade and shipped-lock CVE fixes
+
+Dependency and security patch release. No route, schema or contract change.
+Served contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
+`>=3.0.0 <4.0.0`. `SERVICE_VERSION` moves to `3.0.3`.
+
+### Security
+
+`pip-audit -r media_service/requirements_prod.lock` reported 26 known
+vulnerabilities in five packages. Moved narrowly with
+`pip-compile --upgrade-package` (Python 3.14):
+
+- **PyJWT `2.13.0` → `2.15.1`**: CVE-2026-102268 (critical authentication
+  bypass) and the PyJWT advisories fixed in `2.14.0`/`2.15.0`.
+- **certifi `2026.6.17` → `2026.10.18`**: GHSA-6q48-6c7w-9gw2 (critical).
+- **urllib3 `2.7.0` → `2.8.0`**: CVE-2026-97687, CVE-2026-97689.
+- **dnspython `2.8.0` → `2.9.2`**: CVE-2026-114605, CVE-2026-128089.
+- **pyasn1 `0.6.4` → `0.6.5`**: CVE-2026-119194 … CVE-2026-119197.
+
+### Changed
+
+- **`fastapi-m8` floor `>=4.5.1` → `>=4.6.1`** in
+  `media_service/requirements_base.txt`. The lock moves to `fastapi-m8`
+  4.6.1 and `auth-sdk-m8` 3.2.2, with the pins `auth-sdk-m8` was released
+  against (`python-dotenv` 1.2.4, `psycopg2-binary` 2.9.13, `greenlet` 3.5.6).
+- `constraints.txt` and `constraints-all.txt` move the same ten packages with
+  their own recorded `pip-compile` commands, so they agree with the new floor.
+  `test_fastapi_m8_floor_matches_the_resolved_constraint_pin` holds them to
+  it. The Linux resolve drops `colorama`, which `click` requires only on
+  Windows: the previous resolve had recorded it unmarked.
+- **Compose stacks pin `tepochtli/fa-auth-m8:2.2.4`** (was `2.2.3`):
+  `dev_media_m8` and `hardened_media_m8`, with both stack READMEs.
+- **`hardened_media_m8` pins `tepochtli/media-service-m8:3.0.3`** (was
+  `3.0.2`) for `media_service` and `media_service_worker`, with the stack
+  README and the `docker_compose/README.md` index, so the stack ships with the
+  image this release publishes.
+- **Compose stacks pin `tepochtli/media-worker-m8:1.0.3`** (was `1.0.2`):
+  `dev_media_m8` and `hardened_media_m8`, with both stack READMEs. The tag was
+  read back from Docker Hub first; the image runs worker `1.0.3` with
+  `media-sdk-m8` `1.0.2` and `imgtools_m8` `2.1.4`.
+- **Lock and both constraints files move to `media-sdk-m8` `1.0.2`** (was
+  `1.0.0`), narrowly with `--upgrade-package media-sdk-m8==1.0.2` under each
+  file's recorded command. The SDK release changes no API and no runtime
+  dependency, so the `>=1.0.0,<2.0.0` floor stays.
+
+---
+
 ## [3.0.2] — 2026-09-20 · one Debian patch-layer form, no pins
 
 Debian patch-layer convergence — `B23-converge-patch-layer` (Wave 6) of the

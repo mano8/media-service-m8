@@ -52,6 +52,22 @@ def test_get_range_activity_december_month_rolls_to_january():
     assert end.year == 2025
 
 
+def test_get_range_activity_mid_year_month_advances_month():
+    """Pin a non-December date so the plain month-advance branch is always hit.
+
+    Without this, that branch is reached only via the real clock, so a CI run
+    in December drops coverage below 100%.
+    """
+    import unittest.mock as mock
+
+    fixed = datetime(2026, 6, 15, 10, 30)
+    with mock.patch("media_service.controllers.dashboard.datetime") as mock_dt:
+        mock_dt.now.return_value = fixed
+        start, end = DashboardController.get_range_activity(RangeActivityType.MONTH)
+    assert (start.year, start.month, start.day) == (2026, 6, 1)
+    assert (end.year, end.month, end.day) == (2026, 7, 1)
+
+
 def test_get_activity_count_by_model_returns_structure(session):
     from auth_sdk_m8.schemas.user import UserModel
 
