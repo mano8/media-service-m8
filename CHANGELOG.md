@@ -15,6 +15,26 @@ All notable changes to `media-service-m8` are documented here.
 
 ---
 
+## [3.0.4] — 2026-12-06 · fastapi-m8 4.6.2 cascade
+
+Dependency patch release. No route, schema or contract change. Served
+contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
+`>=3.0.0 <4.0.0`. `SERVICE_VERSION` moves to `3.0.4`.
+
+### Changed
+
+- **`fastapi-m8` floor `>=4.6.1` → `>=4.6.2`** in
+  `media_service/requirements_base.txt`. The lock, `constraints.txt` and
+  `constraints-all.txt` move narrowly with `pip-compile --upgrade-package`
+  to `fastapi-m8` 4.6.2 and `auth-sdk-m8` 3.2.3 (licence metadata and
+  release-SBOM fixes only).
+- **Compose**: `dev_media_m8` and `hardened_media_m8` pin
+  `tepochtli/fa-auth-m8:2.2.5` (published and read back 2026-12-06);
+  `hardened_media_m8` pins `tepochtli/media-service-m8:3.0.4`; stack READMEs
+  follow.
+
+---
+
 ## [3.0.3] — 2026-12-03 · fastapi-m8 4.6.1 cascade and shipped-lock CVE fixes
 
 Dependency and security patch release. No route, schema or contract change.
