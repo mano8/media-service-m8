@@ -28,9 +28,8 @@ contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
   `constraints-all.txt` move narrowly with `pip-compile --upgrade-package`
   to `fastapi-m8` 4.6.2 and `auth-sdk-m8` 3.2.3 (licence metadata and
   release-SBOM fixes only).
-- **Compose**: `dev_media_m8` and `hardened_media_m8` pin
-  `tepochtli/fa-auth-m8:2.2.5`; `hardened_media_m8` pins
-  `tepochtli/media-service-m8:3.0.4`; stack READMEs follow.
+- **Compose**: `hardened_media_m8` pins `tepochtli/media-service-m8:3.0.4`;
+  stack READMEs follow.
 
 ---
 
