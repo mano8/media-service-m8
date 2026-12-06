@@ -15,6 +15,39 @@ All notable changes to `media-service-m8` are documented here.
 
 ---
 
+## [3.0.5] — 2026-12-06 · auth-sdk-m8 3.3.0 / fastapi-m8 4.7.0 cascade
+
+Dependency patch release. No route, schema or contract change. Served
+contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
+`>=3.0.0 <4.0.0`. `SERVICE_VERSION` moves to `3.0.5`.
+
+### Changed
+
+- **`fastapi-m8` floor `>=4.6.2` → `>=4.7.0`** in
+  `media_service/requirements_base.txt`. The lock, `constraints.txt` and
+  `constraints-all.txt` move narrowly with `pip-compile --upgrade-package`
+  to `fastapi-m8` 4.7.0 and `auth-sdk-m8` 3.3.0 (two secret digests per
+  service client for a rotation overlap; nothing in this service reads it).
+- **Compose**: `dev_media_m8` and `hardened_media_m8` pin
+  `tepochtli/fa-auth-m8:2.3.0` (published and read back 2026-12-06);
+  `hardened_media_m8` pins `tepochtli/media-service-m8:3.0.5`; stack READMEs
+  and `docker_compose/README.md` follow.
+- **Compose env templates**: every stack's `auth*.env*` template documents
+  the two-secret `PRIVATE_API_CONSUMERS` form beside the key (fa-auth-m8
+  2.3.0): an entry's `secret` may list the current and the next secret, so a
+  consumer's secret rotates with no `401`/`503` window.
+
+### Fixed
+
+- **`hardened_media_m8/media.env.production.example`** no longer sets
+  `TRUSTED_PROXY_COUNT`. No `media_service` setting defines it (it is an
+  issuer key), and the production overlay mounts this file as the service's
+  `.env`, so `Settings` (`extra="forbid"`) refused to start with
+  `extra_forbidden`. An operator's real `media.env.production` made from the
+  old template must drop the line too.
+
+---
+
 ## [3.0.4] — 2026-12-06 · fastapi-m8 4.6.2 cascade
 
 Dependency patch release. No route, schema or contract change. Served
