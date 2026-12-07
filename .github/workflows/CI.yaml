@@ -127,6 +127,46 @@ jobs:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: coverage.xml
 
+  # The packaged migration chain (T36) on the engine the stacks run. The
+  # `test` job runs tests/test_migrations.py on SQLite only; this one runs it
+  # on PostgreSQL 18.4 (the stacks' `m8_db` tag) and refuses to pass if the
+  # PostgreSQL cases skipped. The service container is job-local and holds no
+  # data, so its password is a fixed CI-only value.
+  migrations-postgres:
+    name: Migrations on PostgreSQL 18.4
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.4-alpine
+        env:
+          POSTGRES_USER: migrations
+          POSTGRES_PASSWORD: migrations-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U migrations"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+          cache: "pip"
+          cache-dependency-path: media_service/requirements_dev.txt
+
+      - name: Install dependencies
+        run: pip install -r media_service/requirements_dev.txt
+
+      - name: Run the migration tests against PostgreSQL
+        env:
+          MEDIA_TEST_POSTGRES_URL: postgresql+psycopg2://migrations:migrations-ci-only@127.0.0.1:5432/postgres
+          MEDIA_TEST_REQUIRE_POSTGRES: "1"
+        run: pytest tests/test_migrations.py --no-cov -p no:cacheprovider -rs
+
   test-shipped-lock:
     name: Tests against the shipped prod lock
     runs-on: ubuntu-latest

@@ -49,12 +49,15 @@
 # 4. Run: docker compose -f docker-compose.yml -f docker-compose.production.yml up -d
 #
 # ── MIGRATIONS ────────────────────────────────────────────────────────────────
-# The hardened stack applies Alembic migrations automatically on `up` (the app
-# entrypoint runs `alembic upgrade head`, idempotent). For multi-replica / zero-
-# downtime rollouts, gate it to a one-shot run before bringing the app up:
+# The hardened stack applies the media schema automatically on `up`: the app
+# entrypoint runs `alembic upgrade pkg@head`, the hand-written chain shipped in
+# the image (T36; nothing is generated at boot, idempotent). For multi-replica /
+# zero-downtime rollouts, gate it to a one-shot run before bringing the app up:
 #
 #   docker compose -f docker-compose.yml -f docker-compose.production.yml \
-#     run --rm media_service alembic upgrade head
+#     run --rm media_service alembic -c /opt/media_service/alembic.ini upgrade pkg@head
+#
+# Upgrading a stack that booted an older image: DATA_MIGRATION_RUNBOOK.md §10.
 
 services:
 

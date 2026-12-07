@@ -3,6 +3,11 @@ source = media_service
 branch = True
 omit =
     */media_service/fastapi_pre_start.py
+    # Alembic's env.py and the packaged revisions run inside Alembic, partly on
+    # one dialect only (the PostgreSQL timestamptz ALTER). tests/test_migrations.py
+    # exercises them on SQLite in every job and on PostgreSQL in the
+    # migrations-postgres CI job; neither alone reaches every branch.
+    */media_service/alembic/*
 
 [report]
 exclude_lines =

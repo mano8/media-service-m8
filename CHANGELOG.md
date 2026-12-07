@@ -13,6 +13,60 @@ All notable changes to `media-service-m8` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Packaged migrations are the only schema mechanism** (media-documents plan
+  `T36`, D-09 / R-05). The image no longer runs `alembic revision
+  --autogenerate` at first boot. That revision was written once and never
+  again, so every table or column added since a stack's first boot was missing
+  from its database, while the service still started. Measured on 2026-12-07:
+  the 3.0.6 image booted `fa-ui-m8`'s `hardened_ui_m8` on a 4-table schema and
+  `dev_ui_m8` on a 10-table one, both against 12-table models.
+  - `media_service/alembic/versions/0001_pkg_baseline.py` (branch `pkg`) is
+    hand-written and never reads `SQLModel.metadata`. On an empty database it
+    creates all twelve tables. On a legacy one it keeps every table, creates
+    the missing ones, and applies only the differences measured between the
+    four known legacy heads and the models, each guarded by an inspector
+    check: the `category` hierarchy columns, indexes and foreign key; the
+    per-parent `uq_category_tenant_parent_slug` in place of the legacy
+    `UNIQUE (name)` / `UNIQUE (slug)`; `upload_session.category_ids`; and, on
+    PostgreSQL, the `G23` `timestamp` → `timestamptz` ALTER of
+    `category.created_at` / `updated_at`, read as UTC. That ALTER was a manual
+    autogenerate step in the 3.0.2 upgrade note; it is now part of the
+    baseline. Any other drift fails closed with `unknown legacy shape`.
+    Downgrade is refused.
+  - `pre_start.sh` runs `alembic upgrade pkg@head`. `alembic.ini` lists the
+    packaged location first and the stack-local
+    `/opt/shared_migrations/media/versions` second, only so that a legacy root
+    named in `alembic_version_media` still resolves. That root is never
+    executed, which an `upgrade heads` would do on an empty database holding
+    a copied `m8_app` file. `docker_start.sh` keeps its `m8_app` copy step and
+    creates the legacy directory only when it has something to copy.
+  - `alembic.ini` paths are relative to the file (`%(here)s`), and it uses
+    Alembic's `path_separator` key. `env.py` accepts a caller's connection
+    (`config.attributes["connection"]`) and no longer passes
+    `version_locations` to `context.configure`. Both files are normalized to
+    LF, per `.gitattributes`.
+  - Upgrading an existing stack: `hardened_media_m8/DATA_MIGRATION_RUNBOOK.md`
+    §10. After the first boot, `alembic_version_media` holds the legacy root
+    and `0001_pkg_baseline`.
+
+### Tests
+
+- `tests/test_migrations.py`: an empty database, and one database per legacy
+  head seeded from its own file in `tests/fixtures/legacy_migrations/`
+  (`2ea2bb3f6e92`, `0d6e7c3ad4a0`, `806a45aab65f`, `876b274766df`, each pinned
+  by SHA-256), are upgraded and diffed against the models, with seeded rows
+  kept. Further cases: per-parent uniqueness after the upgrade, a copied legacy
+  file never run on an empty database, `upgrade heads` a no-op afterwards, the
+  `G23` value under a non-UTC session, unknown drift refused, a lost legacy
+  file failing closed, no model-driven DDL in `0001` (AST check). SQLite runs
+  in every job; the new `migrations-postgres` CI job runs the same file on
+  PostgreSQL 18.4. `test_compose_migration_overlay.py` gains the stack-side
+  checks. `media_service/alembic/*` leaves the coverage gate, because no single
+  dialect reaches every branch. Ruff now lints the packaged revisions and skips
+  the byte-exact fixtures.
+
 ---
 
 ## [3.0.6] — 2026-12-07 · fa-auth-m8 2.4.0 cascade

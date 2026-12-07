@@ -1,4 +1,3 @@
 Dockerfile
-/alembic/versions/*
 .env*
 secrets/*

@@ -10,9 +10,14 @@ echo "Current working directory: $(pwd)"
 echo "Initialysing DB..."
 python -m media_service.fastapi_pre_start || { echo "Failed to initialise DB"; exit 1; }
 
-# Run migrations
+# Run migrations: the packaged chain only (D-09 / R-05, T36).
+# `pkg@head` applies the hand-written revisions shipped in the image. A legacy
+# root in /opt/shared_migrations/media/versions is only resolved, so the row a
+# pre-T36 boot left in alembic_version_media still names a known revision; it
+# is never executed. (`upgrade heads` would also run that legacy root on an
+# empty database, and Alembic does not order two independent roots.)
 echo "Run Migrations"
-alembic -c /opt/media_service/alembic.ini upgrade head || { echo "Migration failed"; exit 1; }
+alembic -c /opt/media_service/alembic.ini upgrade pkg@head || { echo "Migration failed"; exit 1; }
 
 # Create initial data in DB
 # echo "Create initial data in DB"

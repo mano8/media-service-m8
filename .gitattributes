@@ -12,3 +12,7 @@
 *.ttf  binary
 *.eot  binary
 *.pyc  binary
+
+# Legacy migration fixtures (T36): byte for byte as the stacks generated them
+# (CRLF from the image's script.py.mako); tests pin their SHA-256.
+tests/fixtures/legacy_migrations/*.py -text
