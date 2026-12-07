@@ -15,6 +15,42 @@ All notable changes to `media-service-m8` are documented here.
 
 ---
 
+## [3.0.6] — 2026-12-07 · fa-auth-m8 2.4.0 cascade
+
+Compose-only patch release. No code, route, schema, dependency or contract
+change. Served contract unchanged: `CONTRACT_VERSION` `1.1`, `CONTRACT_RANGE`
+`>=3.0.0 <4.0.0`. `SERVICE_VERSION` moves to `3.0.6`.
+
+### Changed
+
+- **Compose**: `dev_media_m8` and `hardened_media_m8` pin
+  `tepochtli/fa-auth-m8:2.4.0` (the account-security release, published and
+  read back 2026-12-07); `hardened_media_m8` pins
+  `tepochtli/media-service-m8:3.0.6`; the stack READMEs and
+  `docker_compose/README.md` follow.
+
+### Security
+
+- **Every stack trusts only its own proxy.** Traefik now has the fixed address
+  `172.16.0.2` on `app_net`, every other container gets one from
+  `172.16.1.0/24` (`ip_range`), and each `auth.env*` template sets
+  `TRUSTED_PROXY_IPS=172.16.0.2/32`. The auth service's default,
+  `172.16.0.0/12`, trusts every Docker bridge, so a sibling container could
+  forge `X-Forwarded-For` for a fresh per-IP login budget. An operator's real
+  `auth.env` needs the line too.
+
+### Fixed
+
+- **Env templates** (key names only): each `auth.env*`, `media.env*` and
+  `worker.env*` template now carries every setting its service's own
+  templates document, the added ones commented at their documented value.
+  This includes `LOGIN_IP_RATE_LIMIT_REQUESTS`,
+  `API_KEY_INTROSPECTION_ANTIABUSE_PER_MINUTE`, the Redis TLS keys and,
+  in the production template, the Google block. The local Google callback
+  example uses the auth service's `/user` prefix, which `fa-auth-m8` 2.4.0
+  requires (`GOOGLE_OAUTH_REDIRECT_URI` is mandatory with Google, https
+  outside `ENVIRONMENT=local`).
+
 ## [3.0.5] — 2026-12-06 · auth-sdk-m8 3.3.0 / fastapi-m8 4.7.0 cascade
 
 Dependency patch release. No route, schema or contract change. Served
