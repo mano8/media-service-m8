@@ -34,6 +34,10 @@ Browser / Frontend
 ```
 
 `app_net` is external-facing for Traefik, app services, and observability.
+Traefik holds the fixed address `172.16.0.2` on it, and every other container
+gets one from `172.16.1.0/24`. `auth.env` sets `TRUSTED_PROXY_IPS=172.16.0.2/32`,
+so the auth service reads `X-Forwarded-For` only from Traefik and no sibling
+container can choose its own client IP.
 `data_net` is internal and has no gateway; DB, Redis, and storage are not
 exposed through that network (the storage backend additionally publishes one
 loopback-only S3 gateway port for dev convenience).
