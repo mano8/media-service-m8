@@ -428,6 +428,40 @@ def test_the_upstream_default_mysql_is_refused_too(monkeypatch):
         Settings(_env_file=None)
 
 
+_ENV_TEMPLATES = sorted(REPO.glob("docker_compose/*/media.env*.example")) + [
+    REPO / "media_service" / ".example_env"
+]
+
+
+@pytest.mark.parametrize(
+    "template", _ENV_TEMPLATES, ids=lambda p: str(p.relative_to(REPO))
+)
+def test_every_env_template_names_a_supported_engine(template):
+    """An unset SELECTED_DB is the refused upstream default (Mysql)."""
+    values = [
+        line.split("=", 1)[1].split("#", 1)[0].strip()
+        for line in template.read_text().splitlines()
+        if line.startswith("SELECTED_DB=")
+    ]
+    assert values in (["Postgres"], ["Mariadb"]), (template, values)
+
+
+def test_every_stack_ships_an_env_template_checked_above():
+    stacks = {p.parent for p in REPO.glob("docker_compose/*/docker-compose.yml")}
+    assert stacks and stacks <= {p.parent for p in _ENV_TEMPLATES}
+
+
+def test_readme_explains_the_mysql_refusal():
+    text = (REPO / "README.md").read_text()
+    for needle in (
+        "## Database engines",
+        "**Why MySQL is refused.**",
+        "leaving `SELECTED_DB` unset fails the same way.",
+        "grep -qE '^SELECTED_DB=(Postgres|Mariadb)[[:space:]]*$' media.env",
+    ):
+        assert needle in text, needle
+
+
 # ── static: the chain is hand-written and the only mechanism ─────────────────
 
 

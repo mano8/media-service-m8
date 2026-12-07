@@ -59,6 +59,14 @@ All notable changes to `media-service-m8` are documented here.
   because MySQL and MariaDB share the `mysql+pymysql` driver. Every shipped
   stack already sets `SELECTED_DB=Postgres`. MariaDB, which enforces such keys
   through a hidden hash, is supported.
+  - **Operators:** before starting this image, confirm every real
+    `media.env` sets `SELECTED_DB=Postgres` or `SELECTED_DB=Mariadb`. The
+    README's new "Database engines" section gives the reason and a one-line
+    check, and each `SELECTED_DB` line in the env templates now carries a
+    comment saying so.
+  - Tests fail if any template stops naming a supported engine, if a stack
+    ships without a checked template, or if the README section loses its
+    explanation.
 
 ### Tests
 
