@@ -13,10 +13,23 @@ difference:
   migration file from ``tests/fixtures/legacy_migrations/`` exactly as a
   pre-T36 boot did, with rows in it that must survive.
 
-SQLite always runs. PostgreSQL runs when ``MEDIA_TEST_POSTGRES_URL`` names a
-server the test may create and drop databases on (CI job
-``migrations-postgres``; locally e.g.
-``postgresql+psycopg2://user:pass@127.0.0.1:5432/postgres``).
+SQLite always runs. Each server engine the service supports runs when its
+URL names a server the test may create and drop databases on (an admin URL;
+CI job ``migrations``, one matrix leg per engine at the fleet's pinned tag):
+
+=============  ==========================  ==================================
+Engine         Variable                    Example
+=============  ==========================  ==================================
+PostgreSQL     ``MEDIA_TEST_POSTGRES_URL``  ``postgresql+psycopg2://u:p@h/postgres``
+MySQL          ``MEDIA_TEST_MYSQL_URL``     ``mysql+pymysql://root:p@h/mysql``
+MariaDB        ``MEDIA_TEST_MARIADB_URL``   ``mysql+pymysql://root:p@h/mysql``
+=============  ==========================  ==================================
+
+MySQL is not a supported engine: the MySQL cases prove the refusal and its
+reason, not an upgrade.
+
+``MEDIA_TEST_REQUIRE_SERVER=<engine>`` makes a missing URL an error, so a CI
+leg cannot pass by skipping.
 
 The legacy heads were measured on 2026-12-07 by booting each media stack of
 this workspace, which still let the 3.0.6 image autogenerate (or copy the
@@ -51,9 +64,11 @@ from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.util.exc import CommandError
+from pydantic import ValidationError
 from sqlalchemy.engine import Engine
 from sqlmodel import SQLModel
 
+from media_service.core.config import Settings
 from media_service.core.db_models import prefixed_tables
 
 REPO = Path(__file__).resolve().parents[1]
@@ -86,18 +101,26 @@ LEGACY_HEADS = {
     ),
 }
 
-_PG_URL = os.environ.get("MEDIA_TEST_POSTGRES_URL")
-if os.environ.get("MEDIA_TEST_REQUIRE_POSTGRES") and not _PG_URL:
-    raise RuntimeError("MEDIA_TEST_REQUIRE_POSTGRES is set but no PostgreSQL URL is")
-DIALECTS = [
-    "sqlite",
+#: Server engine -> admin URL (``None``: not available, its cases skip).
+SERVER_URLS = {
+    "postgresql": os.environ.get("MEDIA_TEST_POSTGRES_URL"),
+    "mysql": os.environ.get("MEDIA_TEST_MYSQL_URL"),
+    "mariadb": os.environ.get("MEDIA_TEST_MARIADB_URL"),
+}
+_REQUIRED = os.environ.get("MEDIA_TEST_REQUIRE_SERVER")
+if _REQUIRED and not SERVER_URLS.get(_REQUIRED):
+    raise RuntimeError(f"MEDIA_TEST_REQUIRE_SERVER={_REQUIRED} but no URL is set")
+_PG_URL = SERVER_URLS["postgresql"]
+#: Engines the schema supports. MySQL is refused (see the MySQL section).
+DIALECTS = ["sqlite"] + [
     pytest.param(
-        "postgresql",
-        marks=pytest.mark.skipif(
-            not _PG_URL, reason="MEDIA_TEST_POSTGRES_URL not set (no PostgreSQL)"
-        ),
-    ),
+        engine,
+        marks=pytest.mark.skipif(not url, reason=f"no {engine} server URL set"),
+    )
+    for engine, url in SERVER_URLS.items()
+    if engine != "mysql"
 ]
+_MYSQL = pytest.mark.skipif(not SERVER_URLS["mysql"], reason="no mysql server URL set")
 
 
 # ── harness ──────────────────────────────────────────────────────────────────
@@ -106,33 +129,36 @@ DIALECTS = [
 @pytest.fixture
 def make_engine(tmp_path: Path) -> Iterator:
     """Return ``factory(dialect) -> Engine`` on a fresh, empty database."""
-    created: list[tuple[Engine, str | None]] = []
-    admin = sa.create_engine(_PG_URL, isolation_level="AUTOCOMMIT") if _PG_URL else None
+    created: list[tuple[Engine, Engine | None, str | None]] = []
 
     def factory(dialect: str) -> Engine:
         if dialect == "sqlite":
             engine = sa.create_engine(
                 f"sqlite:///{tmp_path / f'{uuid.uuid4().hex}.db'}"
             )
-            created.append((engine, None))
+            created.append((engine, None, None))
             return engine
-        assert admin is not None
+        url = SERVER_URLS[dialect]
+        assert url is not None
+        admin = sa.create_engine(url, isolation_level="AUTOCOMMIT")
         name = f"t36_{uuid.uuid4().hex[:16]}"
+        quoted = admin.dialect.identifier_preparer.quote(name)
+        charset = "" if dialect == "postgresql" else " CHARACTER SET utf8mb4"
         with admin.connect() as conn:
-            conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+            conn.execute(sa.text(f"CREATE DATABASE {quoted}{charset}"))
         engine = sa.create_engine(admin.url.set(database=name))
-        created.append((engine, name))
+        created.append((engine, admin, name))
         return engine
 
     yield factory
 
-    for engine, name in created:
+    for engine, admin, name in created:
         engine.dispose()
-        if name is not None and admin is not None:
+        if admin is not None and name is not None:
+            quoted = admin.dialect.identifier_preparer.quote(name)
             with admin.connect() as conn:
-                conn.execute(sa.text(f'DROP DATABASE IF EXISTS "{name}"'))
-    if admin is not None:
-        admin.dispose()
+                conn.execute(sa.text(f"DROP DATABASE IF EXISTS {quoted}"))
+            admin.dispose()
 
 
 def _config(*locations: Path) -> Config:
@@ -228,12 +254,12 @@ def _insert_legacy_rows(engine: Engine) -> uuid.UUID:
                 "created_at, expires_at) VALUES (:id, :owner, 'document', "
                 "'private', 'private-media', 'k/1', 'image/png', 1, 'pending', "
                 ":ts, :ts)"
+            ).bindparams(
+                # Each dialect stores sa.Uuid its own way (native, CHAR(32)).
+                sa.bindparam("id", type_=sa.Uuid()),
+                sa.bindparam("owner", type_=sa.Uuid()),
             ),
-            {
-                "id": session_id.hex if engine.dialect.name == "sqlite" else session_id,
-                "owner": owner.hex if engine.dialect.name == "sqlite" else owner,
-                "ts": "2026-01-01 12:00:00",
-            },
+            {"id": session_id, "owner": owner, "ts": "2026-01-01 12:00:00"},
         )
     return owner
 
@@ -362,6 +388,44 @@ def test_the_baseline_refuses_to_downgrade(make_engine, tmp_path):
         cfg.attributes["connection"] = conn
         with pytest.raises(RuntimeError, match="not reversible"):
             command.downgrade(cfg, "base")
+
+
+# ── MySQL: refused, and why ──────────────────────────────────────────────────
+
+
+@_MYSQL
+def test_mysql_cannot_hold_the_media_schema(make_engine):
+    """The reason for the refusal, measured: MySQL 8.4 rejects the tables.
+
+    If this ever passes, MySQL fits the schema and the refusal is to revisit.
+    """
+    engine = make_engine("mysql")
+    with pytest.raises(sa.exc.OperationalError, match="max key length is 3072"):
+        SQLModel.metadata.create_all(engine)
+
+
+@_MYSQL
+def test_a_mysql_server_is_refused_before_any_ddl(make_engine, tmp_path):
+    engine = make_engine("mysql")
+    with pytest.raises(RuntimeError, match="does not support MySQL"):
+        _run(engine, "pkg@head", PACKAGED)
+    assert sa.inspect(engine).get_table_names() == []
+
+
+@pytest.mark.parametrize("declared", ["Postgres", "Mariadb"])
+def test_supported_engines_are_accepted(declared):
+    assert Settings(SELECTED_DB=declared).SELECTED_DB == declared
+
+
+def test_a_declared_mysql_is_refused_at_startup():
+    with pytest.raises(ValidationError, match="SELECTED_DB=Mysql is not supported"):
+        Settings(SELECTED_DB="Mysql")
+
+
+def test_the_upstream_default_mysql_is_refused_too(monkeypatch):
+    monkeypatch.delenv("SELECTED_DB", raising=False)
+    with pytest.raises(ValidationError, match="SELECTED_DB=Mysql is not supported"):
+        Settings(_env_file=None)
 
 
 # ── static: the chain is hand-written and the only mechanism ─────────────────

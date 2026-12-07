@@ -624,8 +624,15 @@ inspector check:
   autogenerate by hand; it is now part of the baseline.
 
 Any other drift stops the boot with `unknown legacy shape`. On PostgreSQL the
-whole revision runs in one transaction and rolls back. MySQL commits DDL
+whole revision runs in one transaction and rolls back. MariaDB commits DDL
 statement by statement, so restore from step 1's backup there.
+
+**Engines.** PostgreSQL (every stack's `m8_db`) and MariaDB are supported and
+tested in CI at the fleet's pinned tags. MySQL is not: on MySQL 8.4 the
+`UNIQUE (storage_bucket, object_key)` keys exceed InnoDB's 3072-byte limit, so
+the tables cannot be created at all. The service refuses `SELECTED_DB=Mysql`,
+which is also the upstream default, so every `media.env` must name its engine.
+The migration refuses a MySQL server before running any DDL.
 
 **After it.** `alembic_version_media` holds two rows: the legacy root and
 `0001_pkg_baseline`. Both are expected; do not delete either. A database

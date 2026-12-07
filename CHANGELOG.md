@@ -50,6 +50,15 @@ All notable changes to `media-service-m8` are documented here.
   - Upgrading an existing stack: `hardened_media_m8/DATA_MIGRATION_RUNBOOK.md`
     §10. After the first boot, `alembic_version_media` holds the legacy root
     and `0001_pkg_baseline`.
+- **MySQL is refused** (found while testing `T36`; the defect predates it).
+  MySQL 8.4 cannot create the media tables: `UNIQUE (storage_bucket,
+  object_key)` on `media_object`, `upload_session` and `media_variant` is
+  4348 bytes in `utf8mb4`, over InnoDB's 3072-byte key limit. Settings now
+  reject `SELECTED_DB=Mysql`, which is the upstream default, so an unset value
+  fails at start-up. `alembic/env.py` refuses a MySQL server before any DDL,
+  because MySQL and MariaDB share the `mysql+pymysql` driver. Every shipped
+  stack already sets `SELECTED_DB=Postgres`. MariaDB, which enforces such keys
+  through a hidden hash, is supported.
 
 ### Tests
 
@@ -61,8 +70,10 @@ All notable changes to `media-service-m8` are documented here.
   file never run on an empty database, `upgrade heads` a no-op afterwards, the
   `G23` value under a non-UTC session, unknown drift refused, a lost legacy
   file failing closed, no model-driven DDL in `0001` (AST check). SQLite runs
-  in every job; the new `migrations-postgres` CI job runs the same file on
-  PostgreSQL 18.4. `test_compose_migration_overlay.py` gains the stack-side
+  in every job. The new `migrations` CI matrix runs the same file at the
+  fleet's pinned tags: in full on PostgreSQL 18.4 and MariaDB 12.3.2, and on
+  MySQL 8.4.10 as proof of the refusal and its measured reason.
+  `MEDIA_TEST_REQUIRE_SERVER` fails a leg whose server is missing. `test_compose_migration_overlay.py` gains the stack-side
   checks. `media_service/alembic/*` leaves the coverage gate, because no single
   dialect reaches every branch. Ruff now lints the packaged revisions and skips
   the byte-exact fixtures.

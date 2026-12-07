@@ -116,8 +116,25 @@ def run_migrations_offline() -> None:
 # ---------------------------------------------------------------------
 # ONLINE MIGRATIONS
 # ---------------------------------------------------------------------
+def refuse_mysql_server(connection: Connection) -> None:
+    """Refuse a MySQL server: the media schema does not fit its key limit.
+
+    ``SELECTED_DB`` is only a declaration, and MySQL and MariaDB share the
+    ``mysql+pymysql`` driver; this checks the server actually connected. MySQL
+    8.4 rejects the media tables (``UNIQUE (storage_bucket, object_key)`` is
+    4348 bytes in ``utf8mb4``, over InnoDB's 3072); MariaDB accepts them (T36).
+    """
+    dialect = connection.dialect
+    if dialect.name == "mysql" and not getattr(dialect, "is_mariadb", False):
+        raise RuntimeError(
+            "media-service does not support MySQL (its unique keys exceed the "
+            "3072-byte index limit); use PostgreSQL or MariaDB"
+        )
+
+
 def _run_with(connection: Connection) -> None:
     """Configure the context on *connection* and run the migrations."""
+    refuse_mysql_server(connection)
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

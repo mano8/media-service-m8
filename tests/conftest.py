@@ -25,6 +25,8 @@ _TEST_ENV = {
     "REFRESH_SECRET_KEY": "TestRefresh!Key4UnitTests_onlyABC1234",
     "ACCESS_TOKEN_ALGORITHM": "HS256",
     "REFRESH_TOKEN_ALGORITHM": "HS256",
+    # media-service refuses the upstream default, Mysql (T36).
+    "SELECTED_DB": "Postgres",
     "DB_HOST": "127.0.0.1",
     "DB_PORT": "5432",
     "DB_DATABASE": "test_db",

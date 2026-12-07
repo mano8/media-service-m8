@@ -127,27 +127,53 @@ jobs:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: coverage.xml
 
-  # The packaged migration chain (T36) on the engine the stacks run. The
-  # `test` job runs tests/test_migrations.py on SQLite only; this one runs it
-  # on PostgreSQL 18.4 (the stacks' `m8_db` tag) and refuses to pass if the
-  # PostgreSQL cases skipped. The service container is job-local and holds no
-  # data, so its password is a fixed CI-only value.
-  migrations-postgres:
-    name: Migrations on PostgreSQL 18.4
+  # The packaged migration chain (T36) on each server engine, at the tag the
+  # fleet pins: PostgreSQL 18.4 (every media stack's `m8_db`) and MariaDB
+  # 12.3.2 run tests/test_migrations.py in full; MySQL 8.4.10 proves the
+  # refusal (the media schema exceeds its 3072-byte key limit). The `test` job
+  # runs the same file on SQLite only. MEDIA_TEST_REQUIRE_SERVER makes a leg
+  # fail rather than skip if its server is missing. Service containers are
+  # job-local and hold no data, so their passwords are fixed CI-only values.
+  migrations:
+    name: Migrations on ${{ matrix.label }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: postgresql
+            label: PostgreSQL 18.4
+            image: postgres:18.4-alpine
+            port: 5432
+            health: pg_isready -U migrations
+            url: postgresql+psycopg2://migrations:migrations-ci-only@127.0.0.1:5432/postgres
+          - engine: mariadb
+            label: MariaDB 12.3.2
+            image: mariadb:12.3.2-ubi
+            port: 3306
+            health: healthcheck.sh --connect --innodb_initialized
+            url: mysql+pymysql://root:migrations-ci-only@127.0.0.1:3306/mysql
+          - engine: mysql
+            label: MySQL 8.4.10 (refused)
+            image: mysql:8.4.10
+            port: 3306
+            health: mysqladmin ping -h 127.0.0.1 -uroot -pmigrations-ci-only
+            url: mysql+pymysql://root:migrations-ci-only@127.0.0.1:3306/mysql
     services:
-      postgres:
-        image: postgres:18.4-alpine
+      db:
+        image: ${{ matrix.image }}
         env:
           POSTGRES_USER: migrations
           POSTGRES_PASSWORD: migrations-ci-only
+          MARIADB_ROOT_PASSWORD: migrations-ci-only
+          MYSQL_ROOT_PASSWORD: migrations-ci-only
         ports:
-          - 5432:5432
+          - ${{ matrix.port }}:${{ matrix.port }}
         options: >-
-          --health-cmd "pg_isready -U migrations"
+          --health-cmd "${{ matrix.health }}"
           --health-interval 5s
           --health-timeout 5s
-          --health-retries 20
+          --health-retries 30
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
@@ -161,10 +187,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r media_service/requirements_dev.txt
 
-      - name: Run the migration tests against PostgreSQL
+      - name: Run the migration tests against ${{ matrix.label }}
+        # Only this leg's engine gets a URL; an empty one counts as unset.
         env:
-          MEDIA_TEST_POSTGRES_URL: postgresql+psycopg2://migrations:migrations-ci-only@127.0.0.1:5432/postgres
-          MEDIA_TEST_REQUIRE_POSTGRES: "1"
+          MEDIA_TEST_POSTGRES_URL: ${{ matrix.engine == 'postgresql' && matrix.url || '' }}
+          MEDIA_TEST_MARIADB_URL: ${{ matrix.engine == 'mariadb' && matrix.url || '' }}
+          MEDIA_TEST_MYSQL_URL: ${{ matrix.engine == 'mysql' && matrix.url || '' }}
+          MEDIA_TEST_REQUIRE_SERVER: ${{ matrix.engine }}
         run: pytest tests/test_migrations.py --no-cov -p no:cacheprovider -rs
 
   test-shipped-lock:
