@@ -212,6 +212,26 @@ class Settings(ConsumerServiceSettings):
     MEDIA_REDIS_PASSWORD: Optional[SecretStr] = None
     MEDIA_REDIS_NAMESPACE: str = "media"
 
+    @model_validator(mode="after")
+    def _refuse_mysql(self) -> "Settings":
+        """Refuse MySQL: the media schema does not fit its index-key limit.
+
+        ``UNIQUE (storage_bucket, object_key)`` on ``media_object``,
+        ``upload_session`` and ``media_variant`` is 4348 bytes in ``utf8mb4``,
+        over InnoDB's 3072 on MySQL 8.4, which rejects the tables outright;
+        MariaDB enforces such a key through a hidden hash and is supported.
+        ``SELECTED_DB`` defaults to ``Mysql`` upstream, so a deployment must
+        name its engine (the default is refused too). ``alembic/env.py`` also refuses a MySQL *server*,
+        whatever is declared (T36).
+        """
+        if self.SELECTED_DB == "Mysql":
+            raise ValueError(
+                "CONFIG: SELECTED_DB=Mysql is not supported by media-service "
+                "(its unique keys exceed MySQL's 3072-byte index limit); set "
+                "SELECTED_DB=Postgres or SELECTED_DB=Mariadb."
+            )
+        return self
+
     @field_validator("S3_ENDPOINT")
     @classmethod
     def _validate_s3_endpoint(cls, value: str) -> str:

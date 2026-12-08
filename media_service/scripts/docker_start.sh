@@ -1,29 +1,26 @@
 #!/bin/sh
 set -e
 
-# Run migrations
-# Check if alembic/versions has no .py files (ignores .gitkeep)
+# Migrations (D-09 / R-05, T36): the image ships its own hand-written chain
+# under /opt/media_service/alembic/versions and pre_start.sh applies it. Nothing
+# is generated here any more.
+#
+# The legacy directory below is kept for stacks that still hold a pre-T36
+# revision: a database whose alembic_version_media names that root needs the
+# file to resolve. A stack that only has the older m8_app copy gets it copied
+# into place once, as before. Nothing is generated into either directory.
 MIGRATION_DIR=/opt/shared_migrations/media/versions
 LEGACY_MIGRATION_DIR=/opt/shared_migrations/m8_app/versions
-mkdir -p "$MIGRATION_DIR"
-if [ -z "$(find "$MIGRATION_DIR" -maxdepth 1 -name '*.py' -print -quit)" ] && [ -d "$LEGACY_MIGRATION_DIR" ]; then
+# Alembic skips a version location that does not exist, so the directory is
+# created only when there is a legacy file to move into it.
+if [ -d "$LEGACY_MIGRATION_DIR" ] && [ -z "$(find "$MIGRATION_DIR" -maxdepth 1 -name '*.py' -print -quit 2>/dev/null)" ]; then
+    mkdir -p "$MIGRATION_DIR"
     for revision in "$LEGACY_MIGRATION_DIR"/*.py; do
         [ -f "$revision" ] || continue
         if grep -q "media_service" "$revision"; then
             cp "$revision" "$MIGRATION_DIR/"
         fi
     done
-fi
-if [ -z "$(find "$MIGRATION_DIR" -maxdepth 1 -name '*.py' -print -quit)" ]; then
-    echo "Generating Alembic migration..."
-    if ! alembic -c /opt/media_service/alembic.ini revision --autogenerate -m "Initial media migration"; then
-        echo "Failed to generate initial migration"
-        exit 1
-    else
-        echo "Initial migration generated..."
-    fi
-else
-    echo "Migrations already exist, skipping generation."
 fi
 
 # Run any pre-start tasks
