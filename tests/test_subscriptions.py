@@ -133,3 +133,20 @@ def test_delete_subscription_requires_superuser(client: TestClient, session: Ses
     sub = _seed(session)
     resp = client.delete(f"{BASE}/{sub.id}")
     assert resp.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://user:pass@hook.example.com/h",
+        "https://token@hook.example.com/h",
+        "http://[::ffff:127.0.0.1]/h",
+    ],
+)
+def test_create_subscription_rejects_userinfo_and_mapped_loopback(
+    superuser_client: TestClient, session: Session, url: str
+):
+    """T36a: userinfo and an IPv4-mapped loopback literal are refused (400)."""
+    resp = superuser_client.post(BASE, json=_payload(url=url))
+    assert resp.status_code == 400
+    assert session.exec(select(Subscription)).all() == []

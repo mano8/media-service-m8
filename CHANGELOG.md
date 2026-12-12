@@ -77,6 +77,32 @@ All notable changes to `media-service-m8` are documented here.
   `tepochtli/fa-auth-m8:2.5.0` (the OAuth release, published and read back
   2026-12-08), with their READMEs.
 
+### Security
+
+- **Webhook SSRF guard fixed** (media-documents plan `T36a`, audit F10).
+  `core/ssrf.py` now follows the precedence the gateway's D-20 uses:
+  - IPv4-mapped IPv6 is normalised to its IPv4 form before any check. On
+    Python 3.12, `::ffff:100.64.0.1` reports `is_global`.
+  - The always-blocked classes (loopback, link-local and metadata, multicast,
+    reserved, unspecified) are checked **before** the allowlist. Before, an
+    allowlisted name returned early and was never resolved.
+  - Under production/strict every address must be `is_global`. Before, only
+    `is_private` was refused, so CGNAT `100.64.0.0/10` passed.
+  - Every resolved answer is checked, a malformed one included.
+  - A URL with userinfo is refused at subscription and at send time.
+- **Breaking (configuration):** `MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS` entries
+  are scoped to one port. Write `name:port` (e.g. `["media_worker:8000"]`). A
+  bare `name` now covers only the scheme's default port (80/443), where it
+  used to cover every port.
+- The outbox delivery client sets `trust_env=False`, so `HTTP(S)_PROXY`,
+  `ALL_PROXY`, `NO_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR` are ignored, and
+  `follow_redirects=False`, both explicitly. A subscriber's reply is streamed
+  and read only up to 64 KiB of raw bytes. Delivery log lines name the
+  subscription id and the error type, never the URL.
+- The docstrings of `core/ssrf.py` and `AdminController.create_subscription`
+  and the README no longer claim DNS rebinding is caught. They state the
+  residual: the check and the connection resolve separately.
+
 ### Tests
 
 - `tests/test_migrations.py`: an empty database, and one database per legacy
@@ -94,6 +120,12 @@ All notable changes to `media-service-m8` are documented here.
   checks. `media_service/alembic/*` leaves the coverage gate, because no single
   dialect reaches every branch. Ruff now lints the packaged revisions and skips
   the byte-exact fixtures.
+- `tests/test_ssrf_t36a.py` and `tests/test_outbox_t36a.py`: CGNAT, other
+  non-global ranges, IPv4-mapped IPv6 (answers and literals), mixed answers,
+  loopback through an allowlisted name, port scoping, userinfo at create and
+  send time, a set `HTTPS_PROXY` ignored, no redirect followed, no log line
+  carrying a URL, and an endless reply cut at the bound with the delivery
+  recorded. `tests/test_ssrf.py` is unchanged.
 
 ---
 

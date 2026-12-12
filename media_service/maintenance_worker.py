@@ -91,16 +91,31 @@ async def reconcile_orphans(ctx: dict[str, Any]) -> int:
     return report.db_orphan_count + report.storage_orphan_count
 
 
+def _delivery_client() -> httpx.Client:
+    """The outbox delivery client: no environment, no redirects.
+
+    ``trust_env=False`` ignores ``HTTP(S)_PROXY``/``ALL_PROXY``/``NO_PROXY`` and
+    ``SSL_CERT_FILE``/``SSL_CERT_DIR``: with a proxy set, the proxy would resolve
+    and connect, not the client the SSRF guard checked. ``follow_redirects=False``
+    keeps a 3xx from sending the request to an unchecked target.
+    """
+    return httpx.Client(
+        timeout=settings.OUTBOX_DELIVERY_TIMEOUT_SECONDS,
+        trust_env=False,
+        follow_redirects=False,
+    )
+
+
 async def deliver_outbox(ctx: dict[str, Any]) -> int:
     """Cron body: deliver due PENDING outbox events to matching subscribers.
 
     DB-heavy (claims/settles rows) and so lands in the service-owned worker, not
-    the DB-free media-worker-m8. A short-lived ``httpx.Client`` POSTs each signed
+    the DB-free media-worker-m8. A short-lived :func:`_delivery_client` POSTs each signed
     event; the controller settles every row with retry/backoff in one commit.
     """
     url_guard = build_url_guard(WebhookPolicy.from_settings(settings))
     with engine.session() as session:
-        with httpx.Client(timeout=settings.OUTBOX_DELIVERY_TIMEOUT_SECONDS) as client:
+        with _delivery_client() as client:
             report = OutboxDeliveryController.deliver_pending(
                 session=session,
                 client=client,
