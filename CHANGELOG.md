@@ -79,6 +79,30 @@ All notable changes to `media-service-m8` are documented here.
 
 ### Security
 
+- **No shared, writable migration directory any more** (media-documents plan
+  `T36b`, the cross-plan audit's item 1). Every media stack mounted
+  `./shared_migrations` read-write into both `auth_user_service` and
+  `media_service`, and `alembic.ini` listed
+  `/opt/shared_migrations/media/versions`.
+  Alembic imports every `.py` file of every version location to build its
+  revision map, `upgrade pkg@head` included. So a file planted there by any
+  container with the mount ran inside `media_service` at its next start.
+  `T36`'s "never executed" held only for a legacy root's `upgrade()`.
+  - The image ships `media_service/alembic/legacy_heads/`: one stub per
+    measured legacy head (`2ea2bb3f6e92`, `0d6e7c3ad4a0`, `806a45aab65f`,
+    `876b274766df`), with the id the database records and no-op
+    `upgrade()`/`downgrade()`. `alembic.ini` lists image paths only.
+  - `docker_start.sh` no longer copies the `m8_app` revision into
+    `media/versions`.
+  - `alembic/env.py` refuses, before any DDL, a database whose
+    `alembic_version_media` names a revision that is neither a stub nor a
+    `pkg` revision (`media_service.core.migration_guard`). The error names
+    the revision and points to `DATA_MIGRATION_RUNBOOK.md` §10.
+  - Every compose stack drops `./shared_migrations` from `media_service`.
+    `auth_user_service` keeps its own mount, now shared with no media
+    container. A policy test refuses the mount on any media container.
+  - **Operators:** a stack whose database records an unmeasured head no
+    longer starts. Before upgrading, check its head against runbook §10.
 - **Webhook SSRF guard fixed** (media-documents plan `T36a`, audit F10).
   `core/ssrf.py` now follows the precedence the gateway's D-20 uses:
   - IPv4-mapped IPv6 is normalised to its IPv4 form before any check. On

@@ -19,10 +19,12 @@ from logging.config import fileConfig
 from typing import Any, Literal
 
 from alembic import context
+from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, engine_from_config, pool
 from sqlmodel import SQLModel
 
 from media_service.core.config import settings
+from media_service.core.migration_guard import refuse_unknown_revisions
 from media_service.core.utc_session import pin_utc_session
 import media_service.db_models  # noqa: F401
 
@@ -132,9 +134,22 @@ def refuse_mysql_server(connection: Connection) -> None:
         )
 
 
+def _shipped_revisions() -> set[str]:
+    """Every revision id the configured version locations hold."""
+    script = ScriptDirectory.from_config(config)
+    return {rev.revision for rev in script.walk_revisions()}
+
+
 def _run_with(connection: Connection) -> None:
-    """Configure the context on *connection* and run the migrations."""
+    """Configure the context on *connection* and run the migrations.
+
+    A recorded revision the image does not ship is refused first (T36b): the
+    image's version locations are its only ones, so such a row was written by
+    something this image cannot vouch for.
+    """
     refuse_mysql_server(connection)
+    if VERSION_TABLE:
+        refuse_unknown_revisions(connection, VERSION_TABLE, _shipped_revisions())
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
