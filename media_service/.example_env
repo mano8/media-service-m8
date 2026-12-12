@@ -234,9 +234,10 @@ MEDIA_SHARE_MAX_EXPIRES_SECONDS=2592000
 # SSRF guard (core.ssrf): a subscriber URL is re-resolved and every resolved IP
 # checked before each POST. On a local/dev stack loopback/link-local/metadata are
 # always blocked, but private (RFC1918/ULA/CGNAT) targets and http:// are allowed;
-# under production/strict they are rejected. Exempt a trusted in-cluster subscriber
-# by exact hostname (JSON list) — e.g. an internal media_worker callback:
-# MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS=["media_worker"]
+# under production/strict every non-global address and http:// are rejected.
+# Exempt a trusted in-cluster subscriber by name:port (JSON list; a bare name covers
+# only port 80/443; loopback/link-local/metadata are never exempt), e.g.:
+# MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS=["media_worker:8000"]
 
 # ── Media Redis (media-owned queues, rate limits, locks, cache) ───────────────
 # Separate from the auth Redis; uses the media:* key namespace.

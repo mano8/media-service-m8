@@ -7,6 +7,11 @@ and settles each row: ``DELIVERED`` on success, otherwise ``attempts`` is
 incremented with exponential backoff until ``OUTBOX_MAX_ATTEMPTS`` marks it
 terminally ``FAILED`` (poison-message guard). Delivery is at-least-once;
 subscribers dedupe on the event id and verify the ``X-Signature`` header.
+
+The ``httpx.Client`` is the caller's; the maintenance worker builds it with
+``trust_env=False`` and ``follow_redirects=False`` so the SSRF guard's check
+applies to the connection actually made. A reply body is read only up to
+``MAX_RESPONSE_BYTES``.
 """
 
 import hashlib
@@ -27,6 +32,9 @@ _logger = logging.getLogger(__name__)
 
 #: Header carrying ``sha256=<hex HMAC-SHA256(body, subscription.secret)>``.
 SIGNATURE_HEADER = "X-Signature"
+
+#: Most raw bytes of a subscriber's reply ever read; the rest is never pulled.
+MAX_RESPONSE_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -85,6 +93,24 @@ def _serialize(event: OutboxEvent) -> bytes:
     return payload.model_dump_json().encode()
 
 
+def _drain_bounded(response: httpx.Response) -> None:
+    """Read at most ``MAX_RESPONSE_BYTES`` raw bytes of a subscriber's reply.
+
+    The body is never used: only the status settles the delivery. Reading a
+    bounded prefix of the raw (still-encoded) stream lets a small reply finish
+    cleanly, while a large or endless one is cut when the response closes. A
+    body httpx already holds in memory (``is_stream_consumed``) has nothing left
+    to pull.
+    """
+    if response.is_stream_consumed:
+        return
+    read = 0
+    for chunk in response.iter_raw():
+        read += len(chunk)
+        if read >= MAX_RESPONSE_BYTES:
+            return
+
+
 def _post_one(
     client: httpx.Client,
     sub: Subscription,
@@ -97,10 +123,13 @@ def _post_one(
     The target URL is re-validated against the SSRF guard immediately before the
     request (host resolved + every IP inspected), so a subscriber that points at
     an internal address is never POSTed to and settles via the retry/backoff path.
+    Log lines name the subscription id, never its URL, which can carry a secret.
     """
     if not url_guard(sub.url):
         _logger.warning(
-            "outbox delivery blocked by SSRF guard event=%s url=%s", event.id, sub.url
+            "outbox delivery blocked by SSRF guard event=%s subscription=%s",
+            event.id,
+            sub.id,
         )
         return False
     headers = {
@@ -108,19 +137,24 @@ def _post_one(
         SIGNATURE_HEADER: sign_payload(sub.secret, body),
     }
     try:
-        response = client.post(sub.url, content=body, headers=headers)
+        with client.stream("POST", sub.url, content=body, headers=headers) as response:
+            _drain_bounded(response)
+            status_code = response.status_code
     except httpx.HTTPError as exc:
         _logger.warning(
-            "outbox delivery error event=%s url=%s: %s", event.id, sub.url, exc
+            "outbox delivery error event=%s subscription=%s: %s",
+            event.id,
+            sub.id,
+            type(exc).__name__,
         )
         return False
-    if 200 <= response.status_code < 300:
+    if 200 <= status_code < 300:
         return True
     _logger.warning(
-        "outbox delivery non-2xx event=%s url=%s status=%s",
+        "outbox delivery non-2xx event=%s subscription=%s status=%s",
         event.id,
-        sub.url,
-        response.status_code,
+        sub.id,
+        status_code,
     )
     return False
 

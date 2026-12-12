@@ -237,9 +237,11 @@ class AdminController:
     ) -> SubscriptionPublic:
         """Register a webhook subscriber (URL + signing secret + event filter).
 
-        The URL is screened against the SSRF guard up front (literal-IP, scheme,
-        and the production HTTPS rule); names are re-resolved and validated at
-        send time, where DNS rebinding is also caught.
+        The URL is screened against the SSRF guard up front (userinfo, scheme,
+        literal-IP, and the production HTTPS rule); names are resolved and every
+        address validated again before each send. That send-time check and the
+        HTTP client resolve separately, so DNS rebinding between them is a
+        stated residual (``core/ssrf.py``), not caught here.
         """
         try:
             check_webhook_url(req.url, policy=WebhookPolicy.from_settings(settings))

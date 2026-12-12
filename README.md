@@ -315,18 +315,30 @@ routes above; tunables are the non-secret `OUTBOX_*` settings.
 ### Outbound SSRF protection
 
 Subscriber URLs are operator-supplied, so delivery is gated by an SSRF guard
-(`core/ssrf.py`) at **two points**: a static pass at create time (scheme, the
-production HTTPS rule, and literal-IP targets — a loopback/metadata literal is
-rejected with **400**) and the authoritative pass before every POST, which
-**re-resolves the host and inspects every resolved IP** (so DNS rebinding is
-caught and a blocked target is never requested — it settles via retry/backoff).
-Honouring the home-lab rule, the posture degrades gracefully: loopback,
-link-local, the `169.254.169.254` cloud-metadata address, multicast and reserved
-ranges are **always** blocked, while private (RFC1918/ULA/CGNAT) targets and
-plain `http://` are allowed in local/dev but **rejected under production/strict**
-— so a Docker-network subscriber works in dev without weakening production. Exempt
-a trusted in-cluster subscriber by exact hostname via
-`MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS` (e.g. `["media_worker"]`).
+(`core/ssrf.py`) at **two points**: a static pass at create time (userinfo,
+scheme, the production HTTPS rule, and literal-IP targets — a loopback/metadata
+literal or a `user:pass@` URL is rejected with **400**) and a pass before every
+POST, which **resolves the host and inspects every resolved address** (a blocked
+target is never requested — it settles via retry/backoff). IPv4-mapped IPv6 is
+normalised to its IPv4 form first. Loopback, link-local, the `169.254.169.254`
+cloud-metadata address, multicast and reserved ranges are **always** blocked,
+before any allowlist. Honouring the home-lab rule, the rest degrades gracefully:
+private targets and plain `http://` are allowed in local/dev, while
+production/strict refuses every address that is not globally routable (RFC1918,
+ULA, CGNAT `100.64.0.0/10`, …) and plain `http://`. Exempt a trusted in-cluster
+subscriber with `MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS` as `name:port` entries
+(e.g. `["media_worker:8000"]`); a bare `name` covers only the scheme's default
+port. The exemption lifts the non-global and HTTPS rules, never the
+always-blocked classes.
+
+The delivery client ignores proxy and TLS environment variables
+(`trust_env=False`), never follows redirects, reads at most 64 KiB of a reply,
+and its log lines name the subscription id, never the URL.
+
+**Residual.** The pre-send check and the HTTP connection resolve the host
+separately, so a DNS answer that changes between them (DNS rebinding) is not
+caught; TLS hostname verification on `https` targets mitigates it. Closing it
+needs connect-time enforcement (an egress proxy allowlist).
 
 ## Antivirus scanning
 
