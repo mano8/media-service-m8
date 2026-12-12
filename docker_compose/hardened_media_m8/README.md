@@ -45,7 +45,7 @@ through that network.
 | Service | Image/build | Local access |
 | --- | --- | --- |
 | traefik | `traefik:v3.7.5` | `:8000`, `:4430`, `127.0.0.1:9000`, `127.0.0.1:8080` |
-| auth_user_service | `tepochtli/fa-auth-m8:2.4.0` | `/user` via Traefik |
+| auth_user_service | `tepochtli/fa-auth-m8:2.5.0` | `/user` via Traefik |
 | media_service | `tepochtli/media-service-m8:3.0.6` | `/media` via Traefik |
 | media_service_worker | `tepochtli/media-service-m8:3.0.6` (arq command override) | internal — no port; lifecycle/outbox crons |
 | media_worker | `tepochtli/media-worker-m8:1.0.3` | internal — enqueue-driven (scan + variants) |
