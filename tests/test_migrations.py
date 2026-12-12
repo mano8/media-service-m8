@@ -4,6 +4,12 @@ Packaged migrations are the only schema mechanism: the image ships the
 hand-written ``0001_pkg_baseline`` (branch ``pkg``) and ``pre_start.sh`` runs
 ``alembic upgrade pkg@head``; nothing autogenerates at boot.
 
+Every version location is inside the image (T36b): ``alembic/versions`` and
+``alembic/legacy_heads``, one no-op stub per measured legacy head. A legacy
+database is seeded from its real fixture, then upgraded with the image's
+locations only, as a stack with no ``shared_migrations`` mount does. A
+recorded revision the image does not ship is refused before any DDL.
+
 Every database below is upgraded with the shipped ``media_service/alembic.ini``
 and ``env.py``, then diffed against ``SQLModel.metadata``, which must report no
 difference:
@@ -63,18 +69,21 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
-from alembic.util.exc import CommandError
 from pydantic import ValidationError
 from sqlalchemy.engine import Engine
 from sqlmodel import SQLModel
 
 from media_service.core.config import Settings
+from media_service.core.migration_guard import UnknownRevisionError
 from media_service.core.db_models import prefixed_tables
 
 REPO = Path(__file__).resolve().parents[1]
 ALEMBIC_INI = REPO / "media_service" / "alembic.ini"
 PACKAGED = REPO / "media_service" / "alembic" / "versions"
 BASELINE = PACKAGED / "0001_pkg_baseline.py"
+STUBS = REPO / "media_service" / "alembic" / "legacy_heads"
+#: What the image resolves: the shipped ``alembic.ini``'s own locations.
+IMAGE = (PACKAGED, STUBS)
 FIXTURES = Path(__file__).parent / "fixtures" / "legacy_migrations"
 SCRIPTS = REPO / "media_service" / "scripts"
 VERSION_TABLE = "alembic_version_media"
@@ -211,23 +220,18 @@ def _diff(engine: Engine) -> list:
 @pytest.mark.parametrize("dialect", DIALECTS)
 def test_empty_database_upgrades_to_the_models(make_engine, dialect, tmp_path):
     engine = make_engine(dialect)
-    _run(engine, "pkg@head", PACKAGED, tmp_path / "absent")
+    _run(engine, "pkg@head", *IMAGE)
 
     assert _diff(engine) == []
     assert _versions(engine) == {BASELINE_REV}
 
 
-@pytest.mark.parametrize("dialect", DIALECTS)
-def test_empty_database_beside_a_copied_legacy_file_runs_only_the_packaged_chain(
-    make_engine, dialect, tmp_path
-):
-    """A fresh stack that still copies ``m8_app``: the legacy root never runs."""
-    engine = make_engine(dialect)
-    legacy = _legacy_dir(tmp_path, "806a45aab65f")
-    _run(engine, "pkg@head", PACKAGED, legacy)
-
-    assert _diff(engine) == []
-    assert _versions(engine) == {BASELINE_REV}
+def test_the_shipped_ini_resolves_the_same_locations():
+    """``IMAGE`` is what the shipped ``alembic.ini`` lists, nothing more."""
+    cfg = Config(str(ALEMBIC_INI))
+    assert [Path(p) for p in cfg.get_main_option("version_locations").split()] == [
+        *IMAGE
+    ]
 
 
 # ── (b) one database per known legacy head ───────────────────────────────────
@@ -270,10 +274,10 @@ def test_legacy_head_upgrades_to_the_models_and_keeps_its_rows(
     make_engine, dialect, head, tmp_path
 ):
     engine = make_engine(dialect)
-    legacy = _seed_legacy(engine, tmp_path, head)
+    _seed_legacy(engine, tmp_path, head)
     _insert_legacy_rows(engine)
 
-    _run(engine, "pkg@head", PACKAGED, legacy)
+    _run(engine, "pkg@head", *IMAGE)
 
     assert _diff(engine) == []
     assert _versions(engine) == {head, BASELINE_REV}
@@ -298,9 +302,9 @@ def test_legacy_category_uniqueness_becomes_per_parent(
 ):
     """The legacy ``UNIQUE (slug)`` is gone: a slug repeats under another parent."""
     engine = make_engine(dialect)
-    legacy = _seed_legacy(engine, tmp_path, head)
+    _seed_legacy(engine, tmp_path, head)
     owner = _insert_legacy_rows(engine)
-    _run(engine, "pkg@head", PACKAGED, legacy)
+    _run(engine, "pkg@head", *IMAGE)
 
     category = prefixed_tables("category")
     insert = sa.text(
@@ -320,15 +324,19 @@ def test_legacy_category_uniqueness_becomes_per_parent(
 
 @pytest.mark.parametrize("head", sorted(LEGACY_HEADS))
 @pytest.mark.parametrize("dialect", DIALECTS)
-def test_upgrade_heads_is_then_a_no_op(make_engine, dialect, head, tmp_path):
-    """Once ``pkg`` is applied, ``upgrade heads`` changes nothing either."""
+def test_upgrade_heads_then_changes_no_schema(make_engine, dialect, head, tmp_path):
+    """Once ``pkg`` is applied, ``upgrade heads`` changes no table either.
+
+    It only stamps the other stubs (each a no-op), which is why the runbook
+    says never to run it.
+    """
     engine = make_engine(dialect)
-    legacy = _seed_legacy(engine, tmp_path, head)
-    _run(engine, "pkg@head", PACKAGED, legacy)
-    _run(engine, "heads", PACKAGED, legacy)
+    _seed_legacy(engine, tmp_path, head)
+    _run(engine, "pkg@head", *IMAGE)
+    _run(engine, "heads", *IMAGE)
 
     assert _diff(engine) == []
-    assert _versions(engine) == {head, BASELINE_REV}
+    assert _versions(engine) == {BASELINE_REV, *LEGACY_HEADS}
 
 
 @pytest.mark.skipif(not _PG_URL, reason="MEDIA_TEST_POSTGRES_URL not set")
@@ -336,10 +344,10 @@ def test_upgrade_heads_is_then_a_no_op(make_engine, dialect, head, tmp_path):
 def test_naive_category_timestamps_become_utc_timestamptz(make_engine, head, tmp_path):
     """G23: a naive legacy ``12:00`` is read as UTC, whatever the session zone."""
     engine = make_engine("postgresql")
-    legacy = _seed_legacy(engine, tmp_path, head)
+    _seed_legacy(engine, tmp_path, head)
     _insert_legacy_rows(engine)
 
-    cfg = _config(PACKAGED, legacy)
+    cfg = _config(*IMAGE)
     with engine.begin() as conn:
         # Deliberately not UTC: the USING clause states the zone itself.
         conn.execute(sa.text("SET TIME ZONE 'Europe/Madrid'"))
@@ -368,22 +376,57 @@ def test_an_unmeasured_legacy_shape_is_refused(make_engine, dialect, tmp_path):
         )
 
     with pytest.raises(RuntimeError, match="unknown legacy shape"):
-        _run(engine, "pkg@head", PACKAGED)
+        _run(engine, "pkg@head", *IMAGE)
     assert not sa.inspect(engine).has_table(VERSION_TABLE) or _versions(engine) == set()
 
 
-def test_a_stale_legacy_row_without_its_file_fails_closed(make_engine, tmp_path):
-    engine = make_engine("sqlite")
-    _seed_legacy(engine, tmp_path, "806a45aab65f")
+def _write_unmeasured_head(tmp_path: Path) -> Path:
+    """A legacy-style root with an id no stub carries (an unmeasured stack)."""
+    source = (FIXTURES / LEGACY_HEADS["806a45aab65f"][0]).read_text()
+    directory = tmp_path / "unmeasured"
+    directory.mkdir()
+    (directory / "deadbeef0001_initial_m8_migration.py").write_text(
+        source.replace("806a45aab65f", "deadbeef0001")
+    )
+    return directory
 
-    with pytest.raises(CommandError, match="806a45aab65f"):
-        _run(engine, "pkg@head", PACKAGED, tmp_path / "lost")
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+def test_an_unmeasured_legacy_head_is_refused_before_any_ddl(
+    make_engine, dialect, tmp_path
+):
+    engine = make_engine(dialect)
+    _run(engine, "heads", _write_unmeasured_head(tmp_path))
+    tables = set(sa.inspect(engine).get_table_names())
+
+    with pytest.raises(UnknownRevisionError) as refused:
+        _run(engine, "pkg@head", *IMAGE)
+
+    message = str(refused.value)
+    assert "deadbeef0001" in message
+    assert "DATA_MIGRATION_RUNBOOK.md §10" in message
+    assert "Do not copy a revision file into the container" in message
+    assert _versions(engine) == {"deadbeef0001"}
+    assert set(sa.inspect(engine).get_table_names()) == tables
+
+
+def test_a_revision_from_a_newer_image_is_refused(make_engine, tmp_path):
+    """An image older than the one that migrated the database stops too."""
+    engine = make_engine("sqlite")
+    _run(engine, "pkg@head", *IMAGE)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(f"UPDATE {VERSION_TABLE} SET version_num = '0002_pkg_future'")
+        )
+
+    with pytest.raises(UnknownRevisionError, match="0002_pkg_future"):
+        _run(engine, "pkg@head", *IMAGE)
 
 
 def test_the_baseline_refuses_to_downgrade(make_engine, tmp_path):
     engine = make_engine("sqlite")
-    _run(engine, "pkg@head", PACKAGED)
-    cfg = _config(PACKAGED)
+    _run(engine, "pkg@head", *IMAGE)
+    cfg = _config(*IMAGE)
     with engine.begin() as conn:
         cfg.attributes["connection"] = conn
         with pytest.raises(RuntimeError, match="not reversible"):
@@ -408,7 +451,7 @@ def test_mysql_cannot_hold_the_media_schema(make_engine):
 def test_a_mysql_server_is_refused_before_any_ddl(make_engine, tmp_path):
     engine = make_engine("mysql")
     with pytest.raises(RuntimeError, match="does not support MySQL"):
-        _run(engine, "pkg@head", PACKAGED)
+        _run(engine, "pkg@head", *IMAGE)
     assert sa.inspect(engine).get_table_names() == []
 
 
@@ -489,6 +532,54 @@ def test_baseline_identity():
     }
 
 
+def _assigned(tree: ast.Module) -> dict:
+    return {
+        node.target.id: ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.value is not None
+        and node.target.id
+        in {"revision", "down_revision", "branch_labels", "depends_on"}
+    }
+
+
+def test_the_image_ships_one_stub_per_measured_legacy_head():
+    stubs = sorted(p.name for p in STUBS.glob("*.py"))
+    assert stubs == sorted(f"{head}_legacy_head_stub.py" for head in LEGACY_HEADS)
+
+
+@pytest.mark.parametrize("head", sorted(LEGACY_HEADS))
+def test_each_stub_is_a_no_op_root_with_the_recorded_id(head):
+    tree = ast.parse((STUBS / f"{head}_legacy_head_stub.py").read_text())
+    assert _assigned(tree) == {
+        "revision": head,
+        "down_revision": None,
+        "branch_labels": None,
+        "depends_on": None,
+    }
+    imports = [
+        node.module if isinstance(node, ast.ImportFrom) else node.names[0].name
+        for node in tree.body
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+    ]
+    assert imports == ["__future__", "collections.abc"]
+    functions = {
+        node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)
+    }
+    assert set(functions) == {"upgrade", "downgrade"}
+    for function in functions.values():
+        # A docstring and nothing else.
+        assert len(function.body) == 1
+        assert isinstance(function.body[0], ast.Expr)
+        assert isinstance(function.body[0].value, ast.Constant)
+
+
+def test_the_baseline_is_not_among_the_stubs():
+    assert not set(PACKAGED.glob("*.py")) & set(STUBS.glob("*.py"))
+    assert not (STUBS / BASELINE.name).exists()
+
+
 def test_baseline_never_derives_ddl_from_the_models():
     """R-05: no ``SQLModel.metadata``, model import or autogenerate in ``0001``."""
     source = BASELINE.read_text(encoding="utf-8")
@@ -538,8 +629,9 @@ def test_docker_start_no_longer_generates_a_revision():
     )
     assert "alembic" not in code
     assert "--autogenerate" not in code
-    # The legacy copy step stays for stacks that still hold an m8_app root.
-    assert "LEGACY_MIGRATION_DIR=/opt/shared_migrations/m8_app/versions" in code
+    # T36b: no copy step, no shared directory read or written.
+    assert "shared_migrations" not in code
+    assert "m8_app" not in code
 
 
 def test_pre_start_applies_only_the_packaged_branch():
@@ -551,22 +643,33 @@ def test_pre_start_applies_only_the_packaged_branch():
     ]
     assert commands == [
         "alembic -c /opt/media_service/alembic.ini upgrade pkg@head "
-        '|| { echo "Migration failed"; exit 1; }'
+        '|| { echo "Migration failed (an unknown recorded revision is refused: '
+        'see DATA_MIGRATION_RUNBOOK.md section 10)"; exit 1; }'
     ]
 
 
-def test_alembic_ini_lists_the_packaged_then_the_legacy_location():
+def test_pre_start_states_what_holds_for_a_legacy_root():
+    """The T36 "never executed" wording is corrected (T36b)."""
+    script = (SCRIPTS / "pre_start.sh").read_text(encoding="utf-8")
+    assert "never executed" not in script
+    assert "upgrade() is never called, but" in script
+    assert "Alembic imports every .py file of every version location" in script
+
+
+def test_alembic_ini_lists_image_paths_only():
     cfg = Config(str(ALEMBIC_INI))
     assert cfg.get_main_option("version_locations").split() == [
         f"{ALEMBIC_INI.parent}/alembic/versions",
-        "/opt/shared_migrations/media/versions",
+        f"{ALEMBIC_INI.parent}/alembic/legacy_heads",
     ]
+    raw = ALEMBIC_INI.read_text(encoding="utf-8")
+    assert "/opt/shared_migrations" not in raw
     assert cfg.get_main_option("path_separator") == "space"
     assert cfg.get_main_option("version_table") == VERSION_TABLE
 
 
 def test_the_packaged_chain_is_committed_and_shipped():
-    """No ignore file may drop ``alembic/versions`` from git or the image."""
+    """No ignore file may drop a version location from git or the image."""
     for ignore in (
         REPO / ".gitignore",
         REPO / ".dockerignore",
@@ -579,4 +682,6 @@ def test_the_packaged_chain_is_committed_and_shipped():
                 for line in ignore.read_text(encoding="utf-8").splitlines()
                 if line.strip() and not line.lstrip().startswith("#")
             ]
-            assert not [r for r in rules if "alembic/versions" in r], ignore
+            assert not [
+                r for r in rules if "alembic/versions" in r or "legacy_heads" in r
+            ], ignore

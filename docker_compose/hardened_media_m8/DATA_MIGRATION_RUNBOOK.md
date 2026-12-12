@@ -578,7 +578,7 @@ progress log refer to.
 
 ---
 
-## 10. Database schema — the packaged migration chain (`T36`)
+## 10. Database schema — the packaged migration chain (`T36`, `T36b`)
 
 This section is about the **media database schema**, not object bytes. It
 applies to every stack that runs a `media-service-m8` image carrying
@@ -590,9 +590,18 @@ held the older `m8_app` file, it copied that one instead. After that it never
 changed the schema again, so a table or column added later never reached an
 existing database. Now the image ships a hand-written chain (Alembic branch
 `pkg`) and `pre_start.sh` runs `alembic upgrade pkg@head`. Nothing is
-generated at boot. The legacy directory stays mounted for one reason only:
-the root revision your `alembic_version_media` already names must still
-resolve. It is never executed again.
+generated at boot.
+
+**No shared directory (`T36b`).** `media_service` no longer mounts
+`./shared_migrations`, and `alembic.ini` lists only paths inside the image.
+Alembic imports every `.py` file of every version location to build its
+revision map, so a directory another container could write was a way to run
+code in `media_service`. In its place the image ships
+`media_service/alembic/legacy_heads/`: one stub per measured legacy head
+(`2ea2bb3f6e92`, `0d6e7c3ad4a0`, `806a45aab65f`, `876b274766df`), with the
+revision id the database records and a no-op `upgrade()`. The
+`shared_migrations/media/` and `shared_migrations/m8_app/` directories a stack
+still holds are no longer read; `auth_user_service` keeps its own mount.
 
 **Before the first boot on the new image**
 
@@ -600,15 +609,19 @@ resolve. It is never executed again.
    equivalent) and keep it until the new image has run for a while.
 2. Record the current head:
    `SELECT version_num FROM alembic_version_media;`
-3. Check that the file for that revision is still in
-   `shared_migrations/media/versions/` (or `shared_migrations/m8_app/versions/`,
-   which `docker_start.sh` copies into place once). If it is missing and the
-   head is one of the measured ones (`2ea2bb3f6e92`, `0d6e7c3ad4a0`,
-   `806a45aab65f`, `876b274766df`), copy it from
-   `tests/fixtures/legacy_migrations/`. A head that is neither present nor in
-   that list stops the boot with Alembic's `Can't locate revision`. Do not work
-   around that. Dump the schema (`pg_dump --schema-only`) and extend the
-   baseline with a measured, guarded step first.
+3. Check that every row is one of the measured legacy heads above or
+   `0001_pkg_baseline` (or no row at all: an empty database). The image
+   resolves those from its own files; nothing needs copying.
+4. A row that is none of these is refused at start, before any DDL:
+   `alembic_version_media names revision(s) <id>, which this image does not
+   ship`, and `pre_start.sh` exits non-zero. Do not copy a revision file into
+   the container and do not re-add the mount: that is the hole `T36b` closed.
+   Either restore the database from step 1's backup, or dump its schema
+   (`pg_dump --schema-only`) and have a measured, guarded step and a new stub
+   added to the image first. The same refusal stops an image older than the
+   one that migrated the database (a `pkg` revision it does not know).
+5. Remove `- ./shared_migrations:/opt/shared_migrations` from
+   `media_service` in any compose file you keep outside this repository.
 
 **What the first boot does.** `0001_pkg_baseline` keeps every table that
 exists and creates the missing ones. It applies only the differences measured
@@ -635,7 +648,8 @@ which is also the upstream default, so every `media.env` must name its engine.
 The migration refuses a MySQL server before running any DDL.
 
 **After it.** `alembic_version_media` holds two rows: the legacy root and
-`0001_pkg_baseline`. Both are expected; do not delete either. A database
+`0001_pkg_baseline`. Both are expected; do not delete either. The legacy row
+now resolves to the image's stub. A database
 created empty on the new image holds only `0001_pkg_baseline`.
 
 **Multi-replica or gated rollouts.** Run it once before scaling up:
@@ -645,5 +659,6 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml \
   run --rm media_service alembic -c /opt/media_service/alembic.ini upgrade pkg@head
 ```
 
+Never `alembic upgrade heads`: it would stamp every legacy stub into the table.
 Never `alembic revision --autogenerate` on a deployment. A new schema change
 ships as a new hand-written revision on the `pkg` branch, in a new image.

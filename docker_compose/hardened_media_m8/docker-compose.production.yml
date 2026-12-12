@@ -185,7 +185,6 @@ services:
       EVENT_SIGNING_KEY_FILE: /run/secrets/event_signing_key
     volumes: !override
       - ./media.env.production:/opt/media_service/.env:ro
-      - ./shared_migrations:/opt/shared_migrations
 
   # ── media_service_worker ──────────────────────────────────────────────────────
   # Same image as media_service (arq command override). Source bind mount removed.
