@@ -21,7 +21,9 @@ from media_service.db_models.media_objects import utcnow
 from media_service.db_models.outbox import OutboxEvent, OutboxStatus, Subscription
 
 SECRET = "a-strong-subscriber-secret-123456"
-SECRET_URL = "https://hook.example.com/h?token=sup3r-s3cret"
+#: A path segment standing in for a capability a real webhook URL can carry.
+URL_MARKER = "private-path-marker"
+SECRET_URL = f"https://hook.example.com/{URL_MARKER}/h"
 
 
 def _subscription(session: Session, url: str) -> Subscription:
@@ -138,7 +140,7 @@ def test_no_log_line_carries_the_url(session: Session, caplog, handler, guard_re
     with caplog.at_level(logging.DEBUG, logger="media_service"):
         _deliver(session, client, url_guard=lambda _u: guard_result)
     assert caplog.records, "a warning is expected"
-    assert "sup3r-s3cret" not in caplog.text
+    assert URL_MARKER not in caplog.text
     assert "hook.example.com" not in caplog.text
     assert "://" not in caplog.text
     assert str(sub.id) in caplog.text

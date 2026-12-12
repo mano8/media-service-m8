@@ -1,0 +1,4 @@
+# False positive (generic-api-key): a made-up `token=` value used as a log
+# marker in a test, replaced in the next commit. The fingerprint pins this one
+# finding in this one commit; nothing else is ignored.
+b733d0a89120e309533fc802db0e2cec463c8135:tests/test_outbox_t36a.py:generic-api-key:23
