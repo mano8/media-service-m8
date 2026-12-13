@@ -38,9 +38,11 @@ All notable changes to `media-service-m8` are documented here.
   - `pre_start.sh` runs `alembic upgrade pkg@head`. `alembic.ini` lists the
     packaged location first and the stack-local
     `/opt/shared_migrations/media/versions` second, only so that a legacy root
-    named in `alembic_version_media` still resolves. That root is never
-    executed, which an `upgrade heads` would do on an empty database holding
-    a copied `m8_app` file. `docker_start.sh` keeps its `m8_app` copy step and
+    named in `alembic_version_media` still resolves. That root's `upgrade()`
+    is never called, which an `upgrade heads` would do on an empty database
+    holding a copied `m8_app` file. Alembic still imports the file at every
+    start, as it does every `.py` file in its version locations.
+    `docker_start.sh` keeps its `m8_app` copy step and
     creates the legacy directory only when it has something to copy.
   - `alembic.ini` paths are relative to the file (`%(here)s`), and it uses
     Alembic's `path_separator` key. `env.py` accepts a caller's connection

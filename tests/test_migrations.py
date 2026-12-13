@@ -221,7 +221,7 @@ def test_empty_database_upgrades_to_the_models(make_engine, dialect, tmp_path):
 def test_empty_database_beside_a_copied_legacy_file_runs_only_the_packaged_chain(
     make_engine, dialect, tmp_path
 ):
-    """A fresh stack that still copies ``m8_app``: the legacy root never runs."""
+    """A fresh stack that still copies ``m8_app``: the legacy root is not applied."""
     engine = make_engine(dialect)
     legacy = _legacy_dir(tmp_path, "806a45aab65f")
     _run(engine, "pkg@head", PACKAGED, legacy)
