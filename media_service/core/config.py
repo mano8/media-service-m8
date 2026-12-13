@@ -213,6 +213,31 @@ class Settings(ConsumerServiceSettings):
     MEDIA_REDIS_PASSWORD: Optional[SecretStr] = None
     MEDIA_REDIS_NAMESPACE: str = "media"
 
+    # ── Debugger ─────────────────────────────────────────────────────────────
+    # Read by docker_start.sh, which then starts the server under debugpy on
+    # 0.0.0.0:5678 with no authentication. Declared here so that production
+    # settings refuse it (T36c, ``_refuse_debugpy_in_production``).
+    VSCODE_DEBUG: bool = False
+
+    @model_validator(mode="after")
+    def _refuse_debugpy_in_production(self) -> "Settings":
+        """Refuse ``VSCODE_DEBUG`` in production or strict mode (T36c).
+
+        debugpy listens without authentication, so whoever reaches its port
+        runs code in the service. ``docker_start.sh`` refuses it from the
+        process environment before migrations; this check covers a value that
+        comes from a ``.env`` file, and any start that bypasses the script.
+        """
+        is_production = self.ENVIRONMENT == "production" or self.STRICT_PRODUCTION_MODE
+        if self.VSCODE_DEBUG and is_production:
+            raise ValueError(
+                "CONFIG: DEBUGPY_REFUSED_IN_PRODUCTION: VSCODE_DEBUG=true is "
+                "refused when ENVIRONMENT=production or STRICT_PRODUCTION_MODE "
+                "is set; debugpy would listen on 0.0.0.0:5678 with no "
+                "authentication. Unset VSCODE_DEBUG."
+            )
+        return self
+
     @model_validator(mode="after")
     def _refuse_mysql(self) -> "Settings":
         """Refuse MySQL: the media schema does not fit its index-key limit.

@@ -104,6 +104,14 @@ All notable changes to `media-service-m8` are documented here.
 - The docstrings of `core/ssrf.py` and `AdminController.create_subscription`
   and the README no longer claim DNS rebinding is caught. They state the
   residual: the check and the connection resolve separately.
+- **debugpy refused in production** (media-documents plan `T36c`). With
+  `VSCODE_DEBUG=true`, `docker_start.sh` starts the server under
+  `debugpy --listen 0.0.0.0:5678 --wait-for-client` with no authentication,
+  so anyone who reaches the port runs code in the service. When
+  `ENVIRONMENT=production` or `STRICT_PRODUCTION_MODE` is true, the script now
+  exits 78 with `DEBUGPY_REFUSED_IN_PRODUCTION`, before migrations and before
+  `uvicorn`. `Settings` gains `VSCODE_DEBUG` (default `false`) and refuses it
+  under the same condition, which covers a value from a `.env` file.
 
 ### Tests
 
@@ -128,6 +136,13 @@ All notable changes to `media-service-m8` are documented here.
   send time, a set `HTTPS_PROXY` ignored, no redirect followed, no log line
   carrying a URL, and an endless reply cut at the bound with the delivery
   recorded. `tests/test_ssrf.py` is unchanged.
+- `tests/test_debugpy_production_guard.py`: the real `docker_start.sh`, run
+  against stub `pre_start.sh`, `python` and `uvicorn`, exits non-zero with no
+  stub called under production or strict mode (`true`, `1`, `TRUE`, `yes`) with
+  `VSCODE_DEBUG=true`, and still starts debugpy in local mode. `Settings`
+  refuses the same combinations. A compose policy test: no
+  `hardened_media_m8` compose file or env example sets `VSCODE_DEBUG`, and no
+  service there publishes or exposes port 5678.
 
 ---
 

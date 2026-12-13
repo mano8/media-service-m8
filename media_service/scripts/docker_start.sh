@@ -1,6 +1,24 @@
 #!/bin/sh
 set -e
 
+# Refuse the debugger in production (media-documents plan T36c). With
+# VSCODE_DEBUG=true the server starts under debugpy on 0.0.0.0:5678 with no
+# authentication: anyone who reaches the port runs code in the service. The
+# check runs first, before migrations, and mirrors the settings' is_production
+# (ENVIRONMENT=production or a true STRICT_PRODUCTION_MODE, read as pydantic
+# reads a bool). Settings refuse it too, for values that come from a .env file.
+strict_mode=$(printf '%s' "${STRICT_PRODUCTION_MODE:-}" | tr '[:upper:]' '[:lower:]')
+case "$strict_mode" in
+  1|true|t|yes|y|on) strict_mode=true ;;
+  *) strict_mode=false ;;
+esac
+if [ "${VSCODE_DEBUG:-}" = "true" ] && { [ "${ENVIRONMENT:-}" = "production" ] || [ "$strict_mode" = "true" ]; }; then
+  echo "ERROR: DEBUGPY_REFUSED_IN_PRODUCTION: VSCODE_DEBUG=true is refused when" \
+    "ENVIRONMENT=production or STRICT_PRODUCTION_MODE is set; debugpy would" \
+    "listen on 0.0.0.0:5678 with no authentication. Unset VSCODE_DEBUG." >&2
+  exit 78
+fi
+
 # Migrations (D-09 / R-05, T36): the image ships its own hand-written chain
 # under /opt/media_service/alembic/versions and pre_start.sh applies it. Nothing
 # is generated here any more.
