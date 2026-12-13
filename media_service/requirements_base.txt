@@ -3,7 +3,7 @@ uvicorn>=0.46.0
 
 alembic>=1.18.4
 
-pydantic>=2.10.6
+pydantic>=2.14.4
 pydantic_settings>=2.7.1
 
 tenacity>=9.1.4
