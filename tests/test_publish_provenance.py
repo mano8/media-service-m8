@@ -5,16 +5,16 @@ hardening steps — SBOM generation, keyless cosign signing, CVE-gated Trivy
 scan, and release artifact upload — without actually running the workflow.
 
 Rules asserted here:
-- CRITICAL/HIGH Trivy scan is present and blocks push (exit-code "1").
+- CRITICAL/HIGH Trivy scan is present and blocks the tags (exit-code "1").
 - A non-blocking JSON Trivy scan is present for release artifact attachment.
 - SBOM generation step uses anchore/sbom-action.
-- A cosign signing step runs after push (skipped on workflow_dispatch).
+- A cosign signing step runs after push (release only).
 - The publish job declares `id-token: write` (required for keyless OIDC).
 - The publish job declares `contents: write` (required for release upload).
 - The publish job declares `attestations: write` (required for provenance).
 - SBOM and Trivy JSON are uploaded as release assets on the release event.
 - The multi-arch build-push step has `provenance: mode=max`.
-- cosign and SBOM steps are skipped / gated on `workflow_dispatch` correctly.
+- cosign and SBOM steps run on the release event only (T36d).
 - cosign sign references the image digest from the push step output.
 
 No Docker or network access required; everything is parsed from the YAML file.
@@ -53,8 +53,8 @@ def _steps_with_name(steps: list[dict], fragment: str) -> list[dict]:
 def _is_multi_arch_push(step: dict) -> bool:
     """The build-push step that ships more than one platform.
 
-    A single-platform ``linux/arm64`` scan build exists too (B30, G31), so the
-    push is told apart by its platform list, not by naming arm64.
+    Since T36d it is the only build: the scans read its pushed digest, so it
+    is still told apart by its platform list.
     """
     platforms = str(step.get("with", {}).get("platforms", ""))
     return step.get("uses", "").startswith("docker/build-push-action") and (
@@ -206,14 +206,14 @@ def test_cosign_installer_step_present() -> None:
     )
 
 
-def test_cosign_installer_skipped_on_workflow_dispatch() -> None:
-    """cosign install must be skipped on workflow_dispatch (no push → nothing to sign)."""
+def test_cosign_installer_runs_on_release_only() -> None:
+    """cosign install runs on a release only (workflow_dispatch pushes nothing)."""
     steps = _job_steps(_load_workflow())
     cosign_steps = _steps_with_uses(steps, "sigstore/cosign-installer")
     assert cosign_steps, "No cosign-installer step found"
     cond = cosign_steps[0].get("if", "")
-    assert "workflow_dispatch" in cond, (
-        f"cosign-installer step 'if:' condition '{cond}' must skip on workflow_dispatch"
+    assert cond == "github.event_name == 'release'", (
+        f"cosign-installer step 'if:' condition '{cond}' must be release-only"
     )
 
 
@@ -237,14 +237,14 @@ def test_cosign_sign_uses_yes_flag() -> None:
     )
 
 
-def test_cosign_sign_skipped_on_workflow_dispatch() -> None:
-    """cosign sign must be skipped on workflow_dispatch (no image is pushed)."""
+def test_cosign_sign_runs_on_release_only() -> None:
+    """cosign sign runs on a release only (workflow_dispatch pushes nothing)."""
     steps = _job_steps(_load_workflow())
     sign_steps = [s for s in steps if "cosign sign" in s.get("run", "")]
     assert sign_steps, "No cosign sign step found"
     cond = sign_steps[0].get("if", "")
-    assert "workflow_dispatch" in cond, (
-        f"cosign sign step 'if:' condition '{cond}' must skip on workflow_dispatch"
+    assert cond == "github.event_name == 'release'", (
+        f"cosign sign step 'if:' condition '{cond}' must be release-only"
     )
 
 
@@ -341,12 +341,13 @@ def test_trivy_report_upload_gated_on_release_event() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Ordering: gate must precede push; signing must follow push
+# Ordering: push by digest, then the gate, then signing (T36d)
 # ---------------------------------------------------------------------------
 
 
-def test_trivy_gate_precedes_push() -> None:
-    """The blocking Trivy scan must appear before the multi-arch push step."""
+def test_trivy_gate_follows_push_and_precedes_signing() -> None:
+    """The blocking scans read the pushed digest, so they follow the push and
+    precede the signature (and the tags, see test_publish_scans_pushed_digest)."""
     steps = _job_steps(_load_workflow())
     trivy_indices = [
         i
@@ -355,12 +356,15 @@ def test_trivy_gate_precedes_push() -> None:
         and s.get("with", {}).get("exit-code") == "1"
     ]
     push_indices = [i for i, s in enumerate(steps) if _is_multi_arch_push(s)]
-    assert trivy_indices and push_indices, (
-        "Could not find both blocking Trivy step and multi-arch push step"
+    sign_indices = [i for i, s in enumerate(steps) if "cosign sign" in s.get("run", "")]
+    assert trivy_indices and push_indices and sign_indices, (
+        "Could not find the blocking Trivy steps, the push and the signature"
     )
-    assert max(trivy_indices) < min(push_indices), (
-        "Blocking Trivy scan must appear before the multi-arch build-push step "
-        "so a CVE-failing image is never pushed"
+    assert max(push_indices) < min(trivy_indices), (
+        "Blocking Trivy scans must read the digest the multi-arch build pushed"
+    )
+    assert max(trivy_indices) < min(sign_indices), (
+        "A CVE-failing digest must never be signed"
     )
 
 
