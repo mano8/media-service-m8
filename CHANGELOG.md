@@ -132,6 +132,10 @@ All notable changes to `media-service-m8` are documented here.
   `docker-publish.yaml`, in place of the untagged `bfa4b33… # master`. The only
   action change between the two is the default Trivy binary, so every step
   sets `version: v0.71.0`, the scanner the previous pin ran.
+- `.github/dependabot.yml` is new: monthly updates for the workflow actions,
+  the Python dependencies and the Dockerfile base image, as in the fleet's
+  other services. Every action is pinned to a release tag's commit with the
+  tag as a comment, which Dependabot can follow.
 
 ### Tests
 
