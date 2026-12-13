@@ -592,7 +592,10 @@ existing database. Now the image ships a hand-written chain (Alembic branch
 `pkg`) and `pre_start.sh` runs `alembic upgrade pkg@head`. Nothing is
 generated at boot. The legacy directory stays mounted for one reason only:
 the root revision your `alembic_version_media` already names must still
-resolve. It is never executed again.
+resolve. Its `upgrade()` is never called again, but Alembic imports the file
+at every start, as it does every `.py` file in its version locations. Treat
+`shared_migrations/` as code: whatever can write to it can run code in
+`media_service` at its next start.
 
 **Before the first boot on the new image**
 
