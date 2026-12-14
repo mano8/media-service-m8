@@ -486,6 +486,9 @@ class TestProductionEnvSetsEnvironment:
         [
             (_AUTH_ENV_PROD, "auth"),
             (_MEDIA_ENV_PROD, "media"),
+            # media-worker-m8 fails closed on missing or placeholder *_FILE
+            # secrets only under `production` (media plan T36g).
+            (_WORKER_ENV_PROD, "worker"),
         ],
     )
     def test_environment_is_production(self, env_file: Path, label: str):

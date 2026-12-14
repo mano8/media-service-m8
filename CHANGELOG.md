@@ -182,6 +182,23 @@ All notable changes to `media-service-m8` are documented here.
   the tag step names the tags and it checks the scanned digest; no step after
   a scan runs on failure.
 
+### Fixed
+
+- **`hardened_media_m8`'s production worker template sets
+  `ENVIRONMENT=production`** (media-documents plan `T36g`).
+  `worker.env.production.example` left it commented, so the worker ran as
+  `local`. It booted on the default `changethis` service token and with no
+  S3 credentials instead of failing closed. The worker also ignored the four
+  `*_FILE` secrets the production overlay mounts; `media-worker-m8` `1.0.6`
+  reads them. With both, the overlay's worker reads its secrets from
+  `/run/secrets/` and refuses to boot when one is missing, empty or
+  `changethis`. `tests/test_compose_secrets_policy.py` now asserts the
+  worker template's `ENVIRONMENT=production`, as it already did for auth and
+  media. **Operator note:** in an existing `worker.env.production`, set
+  `ENVIRONMENT=production` by hand, and repin the worker to `1.0.6` once it is
+  published. A `1.0.5` worker with `ENVIRONMENT=production` refuses to boot
+  here, because it still ignores the `*_FILE` secrets.
+
 ---
 
 ## [3.0.6] — 2026-12-07 · fa-auth-m8 2.4.0 cascade
