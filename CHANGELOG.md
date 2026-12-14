@@ -78,6 +78,11 @@ All notable changes to `media-service-m8` are documented here.
 - **Compose**: `dev_media_m8` and `hardened_media_m8` pin
   `tepochtli/fa-auth-m8:2.5.0` (the OAuth release, published and read back
   2026-12-08), with their READMEs.
+- **Dependencies**: the floors Dependabot raised (#53, #55, #56, #57) land
+  with a regenerated `requirements_prod.lock`: `tenacity` 9.1.4 → 9.2.1,
+  `bcrypt` 5.0.0 → 5.1.0, `pydantic` 2.13.5 → 2.14.4 (`pydantic-core`
+  2.46.5 → 2.50.5, `typing-inspection` 0.4.2 → 0.4.5) and `google-auth`
+  2.55.1 → 2.63.5. No code change.
 
 ### Security
 
