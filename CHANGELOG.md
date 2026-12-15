@@ -195,9 +195,15 @@ All notable changes to `media-service-m8` are documented here.
   `changethis`. `tests/test_compose_secrets_policy.py` now asserts the
   worker template's `ENVIRONMENT=production`, as it already did for auth and
   media. **Operator note:** in an existing `worker.env.production`, set
-  `ENVIRONMENT=production` by hand, and repin the worker to `1.0.6` once it is
-  published. A `1.0.5` worker with `ENVIRONMENT=production` refuses to boot
-  here, because it still ignores the `*_FILE` secrets.
+  `ENVIRONMENT=production` by hand. Run it with worker `1.0.7` (below): a
+  `1.0.5` worker with `ENVIRONMENT=production` refuses to boot here, because
+  it still ignores the `*_FILE` secrets.
+- **`tepochtli/media-worker-m8` `1.0.5` → `1.0.7`** in `dev_media_m8` and
+  `hardened_media_m8` (compose files and READMEs). `1.0.6` reads the
+  production overlay's `*_FILE` secrets (media-documents plan `T36g`).
+  `1.0.7` stops settings errors from printing configuration values, so a
+  boot refusal no longer shows secrets in the logs. No job payload, task or
+  environment key changes since `1.0.5`.
 
 ---
 
