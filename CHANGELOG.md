@@ -69,15 +69,20 @@ All notable changes to `media-service-m8` are documented here.
   - Tests fail if any template stops naming a supported engine, if a stack
     ships without a checked template, or if the README section loses its
     explanation.
-- **Dependencies** (the `fa-auth-m8` 2.5.0 cascade): `fastapi-m8` floor
-  `>=4.8.0`; the lock, `constraints.txt` and `constraints-all.txt` move
-  narrowly to `fastapi-m8` 4.8.0 and `auth-sdk-m8` 3.4.0 (both published and
-  read back 2026-12-08). Through them the token's `full_name` and `avatar` are
-  normalized (an `avatar: ""` becomes `None`) and provider ids are an open
-  set. No code change for this move.
+- **Dependencies** (the `fa-auth-m8` 2.5.0 and 2.5.1 cascades): `fastapi-m8`
+  floor `>=4.8.1`; the lock, `constraints.txt` and `constraints-all.txt` move
+  narrowly (`pip-compile --upgrade-package`) to `fastapi-m8` 4.8.1 and
+  `auth-sdk-m8` 3.4.1, both published and read back 2026-12-15. Through
+  `4.8.0` / `3.4.0`, the token's `full_name` and `avatar` are normalized (an
+  `avatar: ""` becomes `None`) and provider ids are an open set. Through
+  `3.4.1`, `Settings` inherits `hide_input_in_errors=True`, so a settings
+  error at start-up never prints a configured value. No code change for this
+  move.
 - **Compose**: `dev_media_m8` and `hardened_media_m8` pin
-  `tepochtli/fa-auth-m8:2.5.0` (the OAuth release, published and read back
-  2026-12-08), with their READMEs.
+  `tepochtli/fa-auth-m8:2.5.1`, published and read back 2026-12-15. It
+  carries red-team `R20`: a password over 72 UTF-8 bytes answers `422`, not
+  `500`, and no `422` repeats the refused value. `2.5.0`, the OAuth release,
+  precedes it. The stack READMEs follow.
 - **Dependencies**: the floors Dependabot raised (#53, #55, #56, #57) land
   with a regenerated `requirements_prod.lock`: `tenacity` 9.1.4 → 9.2.1,
   `bcrypt` 5.0.0 → 5.1.0, `pydantic` 2.13.5 → 2.14.4 (`pydantic-core`
