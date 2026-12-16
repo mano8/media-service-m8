@@ -13,6 +13,53 @@ All notable changes to `media-service-m8` are documented here.
 
 ## [Unreleased]
 
+---
+
+## [4.0.0] — 2026-12-16 · packaged migrations, SSRF guard, fa-auth-m8 2.5.1
+
+**Major.** It carries media-documents plan `T36` (packaged migrations),
+`T36a` (the webhook SSRF guard), `T36c` (debugpy refused in production) and
+`T36d` (the release scans the digest it pushes). It also carries `T36g`'s
+worker template fix, the `fa-auth-m8` `2.5.1` repin (red-team `R20`) and the
+`auth-sdk-m8` `3.4.1` / `fastapi-m8` `4.8.1` move. **Why a major:**
+`MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS` entries change meaning (a bare `name`
+no longer covers every port), and an unset or `Mysql` `SELECTED_DB` now stops
+start-up. `CONTRACT_VERSION` stays `1.1`: no route, request or response
+changes. `CONTRACT_RANGE` moves to `>=4.0.0 <5.0.0`, tracking the package
+major as the `1.0.0`, `2.0.0` and `3.0.0` cuts did. `SERVICE_VERSION` moves
+to `4.0.0`. It pairs with `tepochtli/media-worker-m8` `1.0.7`.
+
+### Upgrade from 3.0.6
+
+In this order:
+
+1. **Back up the media database** and record
+   `SELECT version_num FROM alembic_version_media;`. The first boot runs
+   `alembic upgrade pkg@head` (below, under **Changed**). Follow
+   `docker_compose/hardened_media_m8/DATA_MIGRATION_RUNBOOK.md` §10 before
+   the first start. Afterwards, `alembic_version_media` holds the legacy root
+   and `0001_pkg_baseline`.
+2. **Name the database engine.** Every real `media.env` sets
+   `SELECTED_DB=Postgres` or `SELECTED_DB=Mariadb`. An unset value or
+   `Mysql` stops start-up.
+3. **Write each `MEDIA_WEBHOOK_ALLOWED_INTERNAL_HOSTS` entry as
+   `name:port`**, e.g. `["media_worker:8000"]`. A bare `name` now covers only
+   ports 80 and 443.
+4. **Remove `VSCODE_DEBUG=true`** from any environment that runs with
+   `ENVIRONMENT=production` or `STRICT_PRODUCTION_MODE`: the service refuses
+   to start with it.
+5. **Production overlay:** set `ENVIRONMENT=production` in
+   `worker.env.production` and run worker `1.0.7` (under **Fixed**).
+6. **Release assets** are per platform now:
+   `sbom.linux-{amd64,arm64}.spdx.json` and
+   `trivy-results.linux-{amd64,arm64}.json`. Update anything that downloads
+   `sbom.spdx.json` or `trivy-results.json`.
+7. **Client gate.** `@mano8/astro-media-m8`'s
+   `assertMediaServiceM8Compatibility` admits `>=2.0.0 <4.0.0`, so it calls
+   a `4.0.0` service incompatible. Its range widens to `<5.0.0` in its next
+   release. Until then, a caller of that gate must not be pointed at this
+   service.
+
 ### Changed
 
 - **Packaged migrations are the only schema mechanism** (media-documents plan
@@ -82,7 +129,9 @@ All notable changes to `media-service-m8` are documented here.
   `tepochtli/fa-auth-m8:2.5.1`, published and read back 2026-12-15. It
   carries red-team `R20`: a password over 72 UTF-8 bytes answers `422`, not
   `500`, and no `422` repeats the refused value. `2.5.0`, the OAuth release,
-  precedes it. The stack READMEs follow.
+  precedes it. `hardened_media_m8` pins `tepochtli/media-service-m8:4.0.0`.
+  The stack READMEs and `docker_compose/README.md` follow.
+- `README.md`: the `/meta` row states the `>=4.0.0 <5.0.0` range.
 - **Dependencies**: the floors Dependabot raised (#53, #55, #56, #57) land
   with a regenerated `requirements_prod.lock`: `tenacity` 9.1.4 → 9.2.1,
   `bcrypt` 5.0.0 → 5.1.0, `pydantic` 2.13.5 → 2.14.4 (`pydantic-core`
