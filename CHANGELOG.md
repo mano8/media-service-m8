@@ -13,6 +13,16 @@ All notable changes to `media-service-m8` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Compose**: `dev_media_m8` and `hardened_media_m8` pin
+  `tepochtli/fa-auth-m8:2.5.2`, and the two stack READMEs follow. It is
+  published and read back 2026-12-17. It carries `D-X13-3`
+  ([fa-auth-m8#161](https://github.com/mano8/fa-auth-m8/issues/161)): a
+  cancelled or failed provider sign-in, such as a cancelled Google consent,
+  returns to the client's `#auth_error` instead of stopping on a `422`. No
+  migration and no settings key.
+
 ---
 
 ## [4.0.0] — 2026-12-16 · packaged migrations, SSRF guard, fa-auth-m8 2.5.1
