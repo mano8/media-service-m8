@@ -1,0 +1,15 @@
+# lizard baseline: functions over Codacy's Lizard limits (cyclomatic
+# complexity 10, 50 lines of code) when the complexity gate was added
+# (2026-12-19). The CI `lint` job's lizard step skips them; every other
+# function must stay within the limits. Delete a line once its function is
+# refactored under the limits. Never add one: split the function instead.
+
+./media_service/controllers/admin.py:get_storage_stats
+./media_service/controllers/category.py:_reject_depth_overflow
+./media_service/controllers/maintenance.py:hard_purge_expired
+./media_service/controllers/objects.py:update_object
+./media_service/controllers/transfer.py:update_export_job
+./media_service/controllers/transfer_import.py:_assert_document_within_ceilings
+./media_service/controllers/transfer_import.py:_import_one_file
+./media_service/controllers/uploads.py:complete_upload
+./media_service/metrics.py:_do_register
