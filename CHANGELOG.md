@@ -15,6 +15,39 @@ All notable changes to `media-service-m8` are documented here.
 
 ### Changed
 
+- **Dependencies (settings conformance):** the `fastapi-m8` floor is
+  `>=4.10.0`, and the shipped lock moves narrowly to `fastapi-m8` 4.10.0
+  and `auth-sdk-m8` 3.6.2 (both published). **Operator action required**
+  when an env file was edited by hand:
+  - a value that *contains* `changethis`, in any field and any case,
+    refuses startup in every environment;
+  - two secret settings with the same value refuse startup in every
+    environment. For example, `HEALTH_DETAIL_CREDENTIAL` or
+    `METRICS_SCRAPE_CREDENTIAL` equal to `PRIVATE_API_SECRET` is now
+    refused when the settings load, not at app startup;
+  - the SDK's secret fields (`ACCESS_SECRET_KEY`, `REFRESH_SECRET_KEY`,
+    `PRIVATE_API_SECRET`, `EVENT_SIGNING_KEY` and the health and metrics
+    credentials) must be 32 to 4096 characters from `A-Z a-z 0-9 . _ ~ -`,
+    with an upper, a lower, a digit and one of `. _ ~ -`;
+  - an unknown key in a settings namespace (or within two edits of a
+    setting's name) refuses startup. `MEDIA_TEST_*`, the migration suite's
+    server URLs, is reserved (`Settings.RESERVED_ENV_PREFIXES`);
+  - `ALLOWED_HOSTS` is required under `production`. The hardened production
+    template already sets it.
+
+  Each `media.env` template starts under these rules once its
+  placeholders are filled, and the production template does so with its
+  secret files mounted.
+- **Constraints:** `constraints.txt` and `constraints-all.txt` are
+  regenerated from PyPI, without the local `--find-links
+  ../media-sdk-m8/dist` (`media-sdk-m8` 1.0.2 is published). Every floor in
+  `requirements_base.txt` and `requirements_dev.txt` is now met; before,
+  `pydantic`, `tenacity`, `google-auth`, `bcrypt` and `typing-extensions`
+  were stale.
+- **Tests:** the test secrets follow the SDK's secret-key charset. The
+  reuse tests expect the construction-time refusal, and the placeholder
+  test matches the SDK's message.
+
 - **Compose**: `dev_media_m8` and `hardened_media_m8` pin
   `tepochtli/fa-auth-m8:2.5.2`, and the two stack READMEs follow. It is
   published and read back 2026-12-17. It carries `D-X13-3`

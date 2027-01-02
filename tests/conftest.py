@@ -21,8 +21,8 @@ _TEST_ENV = {
     # event-signing key (the event bus is not wired into any service yet).
     "TOKEN_STRICT_VALIDATION": "false",
     "EVENT_SIGNING_ENABLED": "false",
-    "ACCESS_SECRET_KEY": "TestSecret!Key4UnitTests_onlyXYZ0987",
-    "REFRESH_SECRET_KEY": "TestRefresh!Key4UnitTests_onlyABC1234",
+    "ACCESS_SECRET_KEY": "TestSecret.Key4UnitTests_onlyXYZ0987",
+    "REFRESH_SECRET_KEY": "TestRefresh.Key4UnitTests_onlyABC1234",
     "ACCESS_TOKEN_ALGORITHM": "HS256",
     "REFRESH_TOKEN_ALGORITHM": "HS256",
     # media-service refuses the upstream default, Mysql (T36).

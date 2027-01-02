@@ -22,6 +22,7 @@ anyio==4.14.2 \
     --hash=sha256:9f505dda5ac9f0c8309b5e8bd445a8c2bf7246f3ce950121e45ea15bc41d1494 \
     --hash=sha256:cfa139f3ed1a23ee8f88a145ddb5ac7605b8bbfd8592baacd7ce3d8bb4313c7f
     # via
+    #   auth-sdk-m8
     #   fastapi-m8
     #   httpx
     #   starlette
@@ -88,9 +89,9 @@ asyncpg==0.31.0 \
     --hash=sha256:f6b56b91bb0ffc328c4e3ed113136cddd9deefdf5f79ab448598b9772831df44 \
     --hash=sha256:f890de5e1e4f7e14023619399a471ce4b71f5418cd67a51853b9910fdfa73696
     # via -r requirements_base.txt
-auth-sdk-m8[config,events,fastapi,observability,security]==3.4.1 \
-    --hash=sha256:0b01fe63660c0221a4428d2cf377951038ef716beb55d07717888ca69d7ed2f9 \
-    --hash=sha256:cd6ba357c1be4e9cc9c6e90803eb841c06f899a1d7e358580064fd8a1aec78f4
+auth-sdk-m8[config,events,fastapi,issuer,observability,security]==3.6.2 \
+    --hash=sha256:0152653b1aa2a95bcf5c2d96fbaf152cd4c51966e3a7ec19e960234402bc9ef8 \
+    --hash=sha256:4f8256b21d35a9a151a9b6f9d52978863cde1d5d04ee36e7198b9a24bb5eb57f
     # via fastapi-m8
 bcrypt==5.1.0 \
     --hash=sha256:05bc6d3286cead22e7d7dbeecf92b9ba083d491fb11da7ea65a3bab7ce6f76fa \
@@ -312,9 +313,9 @@ fastapi==0.139.0 \
     # via
     #   auth-sdk-m8
     #   fastapi-m8
-fastapi-m8[db,mysql,postgres]==4.8.1 \
-    --hash=sha256:5a9227b7a1b8cc08f98925ee92ef8fd27fd74c7acd9d65473c1d50ac28928407 \
-    --hash=sha256:610a467d7e8793e03e6f62b3e12fadbfaeb1c1cf36394d6a1612e5375771ad1b
+fastapi-m8[db,mysql,postgres]==4.10.0 \
+    --hash=sha256:bf439f42dfdbefcd43ac7dc37591a46e4d45b24a81140ed6a2b2a6973f4fe720 \
+    --hash=sha256:f6f3c50c3ab3db55518fe98c0c36570f662c0fd28e72e123c5920a9c6fe6520b
     # via -r requirements_base.txt
 filetype==1.2.0 \
     --hash=sha256:66b56cd6474bf41d8c54660347d37afcc3f7d1970648de365c102ef77548aadb \
@@ -666,6 +667,7 @@ packaging==26.2 \
     --hash=sha256:5fc45236b9446107ff2415ce77c807cee2862cb6fac22b8a73826d0693b0980e \
     --hash=sha256:ff452ff5a3e828ce110190feff1178bb1f2ea2281fa2075aadb987c2fb221661
     # via
+    #   auth-sdk-m8
     #   fastapi-m8
     #   gunicorn
 prometheus-client==0.25.0 \

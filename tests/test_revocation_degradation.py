@@ -36,8 +36,8 @@ from fastapi_m8 import ConsumerServiceSettings, build_auth_deps
 # ACCESS_SECRET_KEY in the developer's shell reach a test that mints its own
 # tokens, and a real key that fails the SDK's strength check took the whole
 # suite down at import.
-_ACCESS_SECRET: str = "TestSecret!Key4UnitTests_onlyXYZ0987"
-_REFRESH_SECRET: str = "TestRefresh!Key4UnitTests_onlyABC1234"
+_ACCESS_SECRET: str = "TestSecret.Key4UnitTests_onlyXYZ0987"
+_REFRESH_SECRET: str = "TestRefresh.Key4UnitTests_onlyABC1234"
 _DB_PASSWORD: str = "TestDb!Pass1secure"
 
 
@@ -102,7 +102,7 @@ _BASE: dict = {
 }
 
 _INTROSPECTION_URL = "http://auth:8000/user/private/v1/jti-status"
-_PRIVATE_SECRET = "supersecret"
+_PRIVATE_SECRET = "Private-Api-Secret-For-Revocation-01"  # gitleaks:allow (test value)
 
 
 def _stateful_settings(**overrides: object) -> _IsolatedConsumerSettings:

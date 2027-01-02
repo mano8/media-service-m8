@@ -33,6 +33,10 @@ class Settings(ConsumerServiceSettings):
     """media_service settings — extends ConsumerServiceSettings."""
 
     ENV_FILE_DIR: ClassVar[Path] = Path(__file__).resolve().parent
+    # The migration suite's server URLs (tests/test_migrations.py) share the
+    # MEDIA_ namespace; auth-sdk-m8 3.6 refuses an unknown key there unless its
+    # prefix is reserved. No setting starts with MEDIA_TEST_.
+    RESERVED_ENV_PREFIXES: ClassVar[tuple[str, ...]] = ("MEDIA_TEST_",)
 
     model_config = SettingsConfigDict(
         env_file=find_dotenv(Path(__file__).resolve().parent),
