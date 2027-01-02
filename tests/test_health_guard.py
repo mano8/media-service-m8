@@ -6,7 +6,8 @@ is gated by X-Internal-Token against a dedicated HEALTH_DETAIL_CREDENTIAL
 
 Item 9.3: HEALTH_DETAIL_CREDENTIAL is decoupled from PRIVATE_API_SECRET.
 PRIVATE_API_SECRET must never open the detail body. Reuse of PRIVATE_API_SECRET
-as either operational credential is a fatal startup ConfigurationError.
+as either operational credential is refused: since auth-sdk-m8 3.6, when the
+settings are built (distinct secrets, every environment).
 
 Item 9.4 (Design B): the ungated /health body is a constant liveness response —
 always {"status": "ok"} with HTTP 200, regardless of dependency health. No
@@ -18,15 +19,22 @@ entrypoint (see docker_compose/*/traefik/dynamic_conf.yml).
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
-from auth_sdk_m8.core.exceptions import ConfigurationError
 from auth_sdk_m8.security.guards import make_internal_token_authorizer
 from fastapi_m8 import HealthCheckResult, HealthConfig, HealthStatus, create_app
 
 from media_service.core.config import Settings, settings
 
 _INTERNAL_SECRET = "test-internal-token-XYZ"
+# auth-sdk-m8 3.6 validates every secret field: 32 to 4096 characters from
+# A-Z a-z 0-9 . _ ~ -, with an upper, a lower, a digit and one of . _ ~ -.
+_PRIVATE_SECRET = (
+    "Private-Api-Secret-For-Health-Tests-01"  # gitleaks:allow (test value)
+)
+_HEALTH_SECRET = "Health-Detail-Credential-For-Tests-01"
+_METRICS_SECRET = "Metrics-Scrape-Credential-For-Tests-01"
+_SHARED_SECRET = "Shared-Secret-Reused-By-Two-Fields-01"
 
 
 def _make_app():
@@ -128,12 +136,12 @@ def test_health_detail_hidden_when_credential_unset():
 
 def test_health_private_api_secret_does_not_open_detail():
     """PRIVATE_API_SECRET as X-Internal-Token must NOT unlock /health detail (9.3 no-reuse)."""
-    s = _make_settings(PRIVATE_API_SECRET=SecretStr("private-secret"))
+    s = _make_settings(PRIVATE_API_SECRET=SecretStr(_PRIVATE_SECRET))
     app = _make_default_app(s)
     with TestClient(app, raise_server_exceptions=False) as client:
         resp = client.get(
             f"{s.API_PREFIX}/health/",
-            headers={"X-Internal-Token": "private-secret"},
+            headers={"X-Internal-Token": _PRIVATE_SECRET},
         )
     assert resp.status_code in (200, 503)
     body = resp.json()
@@ -141,43 +149,45 @@ def test_health_private_api_secret_does_not_open_detail():
     assert "service" not in body
 
 
-@pytest.mark.anyio
-async def test_health_detail_credential_reuse_as_private_secret_rejected():
+def test_health_detail_credential_reuse_as_private_secret_rejected():
     """HEALTH_DETAIL_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error (9.3)."""
-    s = _make_settings(
-        PRIVATE_API_SECRET=SecretStr("shared-secret"),
-        HEALTH_DETAIL_CREDENTIAL=SecretStr("shared-secret"),
-    )
-    app = create_app(s, APIRouter())
-    with pytest.raises(ConfigurationError, match="HEALTH_DETAIL_CREDENTIAL"):
-        async with app.router.lifespan_context(app):
-            pass
+    # auth-sdk-m8 3.6 refuses the reuse when the settings are built, before the
+    # app's startup check can run, in every environment.
+    with pytest.raises(
+        ValidationError,
+        match="Secret values must be distinct; reused by PRIVATE_API_SECRET and HEALTH_DETAIL_CREDENTIAL",
+    ):
+        _make_settings(
+            PRIVATE_API_SECRET=SecretStr(_SHARED_SECRET),
+            HEALTH_DETAIL_CREDENTIAL=SecretStr(_SHARED_SECRET),
+        )
 
 
-@pytest.mark.anyio
-async def test_metrics_scrape_credential_reuse_as_private_secret_rejected():
+def test_metrics_scrape_credential_reuse_as_private_secret_rejected():
     """METRICS_SCRAPE_CREDENTIAL == PRIVATE_API_SECRET is a fatal startup error (9.3)."""
-    s = _make_settings(
-        PRIVATE_API_SECRET=SecretStr("shared-secret"),
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("shared-secret"),
-    )
-    app = create_app(s, APIRouter())
-    with pytest.raises(ConfigurationError, match="METRICS_SCRAPE_CREDENTIAL"):
-        async with app.router.lifespan_context(app):
-            pass
+    # auth-sdk-m8 3.6 refuses the reuse when the settings are built, before the
+    # app's startup check can run, in every environment.
+    with pytest.raises(
+        ValidationError,
+        match="Secret values must be distinct; reused by PRIVATE_API_SECRET and METRICS_SCRAPE_CREDENTIAL",
+    ):
+        _make_settings(
+            PRIVATE_API_SECRET=SecretStr(_SHARED_SECRET),
+            METRICS_SCRAPE_CREDENTIAL=SecretStr(_SHARED_SECRET),
+        )
 
 
 @pytest.mark.anyio
 async def test_distinct_credentials_do_not_raise():
     """Distinct HEALTH_DETAIL_CREDENTIAL and METRICS_SCRAPE_CREDENTIAL are accepted (9.3)."""
     s = _make_settings(
-        PRIVATE_API_SECRET=SecretStr("private-secret"),
-        HEALTH_DETAIL_CREDENTIAL=SecretStr("health-secret"),
-        METRICS_SCRAPE_CREDENTIAL=SecretStr("metrics-secret"),
+        PRIVATE_API_SECRET=SecretStr(_PRIVATE_SECRET),
+        HEALTH_DETAIL_CREDENTIAL=SecretStr(_HEALTH_SECRET),
+        METRICS_SCRAPE_CREDENTIAL=SecretStr(_METRICS_SECRET),
     )
     app = create_app(s, APIRouter())
     async with app.router.lifespan_context(app):
-        pass  # no ConfigurationError raised
+        pass  # no startup error raised
 
 
 # ── Item 9.4 — ungated /health body is a constant liveness response ───────────

@@ -234,7 +234,10 @@ def test_retired_storage_keys_are_not_fields():
 def test_s3_secret_key_is_a_secret_field():
     """The renamed secret keeps the strength/placeholder guards (S8)."""
     assert "S3_SECRET_KEY" in Settings.secret_fields
-    with pytest.raises((ValueError, ValidationError), match="Insecure default"):
+    with pytest.raises(
+        (ValueError, ValidationError),
+        match=r"Placeholder value 'changethis' in S3_SECRET_KEY\b",
+    ):
         _make_settings(S3_SECRET_KEY="changethis")
 
 
