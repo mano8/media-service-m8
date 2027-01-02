@@ -36,7 +36,7 @@ media-sdk-m8>=1.0.0,<2.0.0
 arq>=0.28.0
 
 # Outbound webhook delivery: the maintenance worker POSTs signed outbox events
-httpx>=0.27.0
+httpx>=0.29.0
 
 python-slugify>=8.0.4
 
